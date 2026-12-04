@@ -633,12 +633,23 @@ Módulos actuales:
 - core.links: abre enlaces web permitidos mediante el navegador del sistema.
 - core.notes: abre SQLite, crea comandos, outbox e IPC de notas y biblioteca.
 
-Los plugins de terceros se ejecutan en un iframe con `sandbox="allow-scripts"`,
-origen opaco y una CSP sin red. El proceso principal también cancela sus peticiones
-y navegaciones. El código sólo se comunica por mensajes con un intermediario del
-renderer, que valida cada método. No hay acceso a Node, Electron ni la base de datos,
-y ninguna operación borra notas de forma definitiva. Un plugin activado sí puede leer
-y modificar notas. Los componentes React de Inkdrop no pueden cruzar este aislamiento.
+Los plugins de terceros tienen dos modos. Si hay plugins activados al arrancar,
+la ventana principal se crea con `nodeIntegration`, sin `contextIsolation` ni
+sandbox, y sin `app.enableSandbox()`, como en Inkdrop. El renderer instala los
+módulos del host (`inkdrop`, `event-kit`, React y `@codemirror/*`) con un parche
+de `Module._load` y carga cada plugin con `Module.createRequire` desde su
+carpeta. Cada plugin recibe un entorno `inkdrop` propio sobre registros
+compartidos: comandos, configuración, editor, menú contextual y renderer del
+preview. Cambiar el primer o el último plugin pide reiniciar. Sin plugins
+activados, la ventana sigue aislada y los plugins (si se activan sin reiniciar)
+se ejecutan en un iframe con `sandbox="allow-scripts"` y una CSP sin red.
+
+El catálogo de plugins usa la API v2 de Inkdrop. Las dependencias de npm se
+resuelven con `semver` contra registry.npmjs.org, se verifican con SHA-512 y se
+extraen en `node_modules` anidados sin ejecutar scripts. Los archivos del
+plugin con `"use babel"` o sintaxis de módulos se convierten a CommonJS con
+sucrase al instalar. Todo se extrae en una carpeta temporal y solo reemplaza la
+copia anterior si la instalación termina bien.
 
 El renderer tiene un registro de componentes React de confianza y contribuciones
 a los layouts publicados por Inkdrop. Las altas devuelven Disposable y sólo el
@@ -868,7 +879,8 @@ antes de publicar. El gate sigue bloqueando vulnerabilidades high/critical.
 
 El shell implementa notebooks anidados, etiquetas, estados, plantillas
 aplicables, imágenes locales, papelera, toolbar y los tres modos de edición.
-El catálogo instala temas CSS; no instala plugins ejecutables de Inkdrop.
+El catálogo instala temas CSS y plugins de Inkdrop; los componentes visuales de
+los plugins en layouts aún no se muestran.
 No se replica su biblioteca privada de plantillas ni su servicio de cuenta.
 Un proveedor remoto requiere contrato y pruebas de recuperación antes de activarse.
 

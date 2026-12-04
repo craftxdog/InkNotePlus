@@ -186,3 +186,169 @@ describe('convertKeystroke', () => {
   it('rejects unknown keys', () =>
     expect(convertKeystroke('cmd-nada raro!')).toBeNull());
 });
+
+describe('native plugin loading', () => {
+  it('returns the folder, styles and keymaps without reading every file', async () => {
+    const data = temp();
+    const store = createPluginStore(data);
+    await store.install(
+      plugin({
+        'package.json': manifest({ main: './lib/index' }),
+        'lib/index.js': 'module.exports = {}',
+        'node_modules/dep/index.js': 'module.exports = 1',
+        'styles/vim.css': '.cm-vim { color: red; }',
+        'styles/old.less': '@x: 1;',
+        'keymaps/vim.json': JSON.stringify({
+          '.cm-editor': { 'ctrl-enter': 'mi-plugin:run' },
+        }),
+      }),
+    );
+    const bundle = store.loadNative('mi-plugin');
+    expect(bundle).toEqual({
+      name: 'mi-plugin',
+      root: path.join(data, 'plugins', 'mi-plugin'),
+      main: 'lib/index.js',
+      styles: ['.cm-vim { color: red; }'],
+      keymap: [
+        {
+          selector: '.cm-editor',
+          keystroke: 'Ctrl-Enter',
+          command: 'mi-plugin:run',
+        },
+      ],
+    });
+    expect(store.loadNative('missing')).toBeNull();
+    expect(store.loadNative('../escape')).toBeNull();
+  });
+
+  it('loads init.js from the profile folder', () => {
+    const data = temp();
+    const store = createPluginStore(data);
+    store.ensureInit();
+    expect(store.loadNativeInit()).toMatchObject({
+      name: 'init',
+      root: data,
+      main: 'init.js',
+      styles: [],
+      keymap: [],
+    });
+  });
+});
+
+describe('catalog installs', () => {
+  it('installs an archive with its dependencies, then replaces the old copy', async () => {
+    const { create } = await import('tar');
+    const data = temp();
+    const store = createPluginStore(data);
+    const source = plugin({
+      'package.json': manifest({ main: './lib/index' }),
+      'lib/index.js': 'module.exports = {}',
+    });
+    const archive = path.join(temp(), 'p.tgz');
+    await create({ cwd: source, file: archive, gzip: true }, [
+      'package.json',
+      'lib',
+    ]);
+    const calls: string[] = [];
+    const result = await store.installArchive(
+      new Uint8Array(readFileSync(archive)),
+      'mi-plugin',
+      async (folder, dependencies) => {
+        calls.push(JSON.stringify(dependencies));
+        mkdirSync(path.join(folder, 'node_modules', 'dep'), {
+          recursive: true,
+        });
+        writeFileSync(
+          path.join(folder, 'node_modules', 'dep', 'package.json'),
+          '{}',
+        );
+      },
+      { katex: '^0.16.0' },
+    );
+    expect(result).toEqual({ ok: true, name: 'mi-plugin' });
+    expect(calls).toEqual(['{"katex":"^0.16.0"}']);
+    const root = path.join(data, 'plugins', 'mi-plugin');
+    expect(
+      existsSync(path.join(root, 'node_modules', 'dep', 'package.json')),
+    ).toBe(true);
+    expect(store.loadNative('mi-plugin')?.main).toBe('lib/index.js');
+  });
+
+  it('keeps the installed copy when the archive is the wrong plugin or deps fail', async () => {
+    const { create } = await import('tar');
+    const data = temp();
+    const store = createPluginStore(data);
+    await store.install(
+      plugin({
+        'package.json': manifest(),
+        'lib/index.js': 'module.exports = {}',
+      }),
+    );
+    const source = plugin({
+      'package.json': manifest({ name: 'otro' }),
+      'lib/index.js': '',
+    });
+    const archive = path.join(temp(), 'p.tgz');
+    await create({ cwd: source, file: archive, gzip: true }, [
+      'package.json',
+      'lib',
+    ]);
+    const bytes = new Uint8Array(readFileSync(archive));
+    expect(
+      await store.installArchive(bytes, 'mi-plugin', async () => {}, {}),
+    ).toMatchObject({ ok: false });
+    expect(store.loadNative('mi-plugin')).not.toBeNull();
+    const own = plugin({ 'package.json': manifest(), 'lib/index.js': '' });
+    await create({ cwd: own, file: archive, gzip: true }, [
+      'package.json',
+      'lib',
+    ]);
+    expect(
+      await store.installArchive(
+        new Uint8Array(readFileSync(archive)),
+        'mi-plugin',
+        async () => {
+          throw new Error('Ninguna versión de katex cumple «^9».');
+        },
+        { katex: '^9' },
+      ),
+    ).toEqual({ ok: false, message: 'Ninguna versión de katex cumple «^9».' });
+    expect(store.loadNative('mi-plugin')).not.toBeNull();
+  });
+
+  it('compiles "use babel" and ES module sources to CommonJS, as Inkdrop does', async () => {
+    const { create } = await import('tar');
+    const data = temp();
+    const store = createPluginStore(data);
+    const source = plugin({
+      'package.json': manifest({ main: './lib/index' }),
+      'lib/index.js':
+        '"use babel";\nimport { Editor } from "./editor";\nmodule.exports = { activate() { return new Editor(); } };\n',
+      'lib/editor.js': 'export class Editor {}\n',
+      'lib/plain.js': 'module.exports = "import x from y";\n',
+    });
+    const archive = path.join(temp(), 'p.tgz');
+    await create({ cwd: source, file: archive, gzip: true }, [
+      'package.json',
+      'lib',
+    ]);
+    expect(
+      await store.installArchive(
+        new Uint8Array(readFileSync(archive)),
+        'mi-plugin',
+        async () => {},
+        {},
+      ),
+    ).toEqual({ ok: true, name: 'mi-plugin' });
+    const lib = path.join(data, 'plugins', 'mi-plugin', 'lib');
+    const index = readFileSync(path.join(lib, 'index.js'), 'utf8');
+    expect(index).toMatch(/require\(['"]\.\/editor['"]\)/);
+    expect(index).not.toMatch(/^import /m);
+    expect(readFileSync(path.join(lib, 'editor.js'), 'utf8')).toContain(
+      'exports.Editor',
+    );
+    expect(readFileSync(path.join(lib, 'plain.js'), 'utf8')).toBe(
+      'module.exports = "import x from y";\n',
+    );
+  });
+});

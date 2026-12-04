@@ -129,7 +129,7 @@ Las sondas manejaron la app empaquetada con perfiles temporales y no tocaron dat
 - **Apple Notes no se leyó contra una biblioteca real**, para no acceder a notas privadas.
 - **El asistente de IA no se usó con una clave real** de un proveedor en la nube.
 - **El proxy de sincronización no se probó en una red corporativa.**
-- **Ningún plugin publicado de Inkdrop se probó.** Solo plugins escritos para las pruebas.
+- ~~**Ningún plugin publicado de Inkdrop se probó.**~~ El 2026-12-04 se instalaron desde el catálogo real y funcionaron vim, code-fold, todo-support, insert-date, toc, markdown-emoji y math (Tarea #2).
 - **La instalación de temas desde el catálogo en línea no se ejecutó** (`--catalog`).
 - **Algunas páginas de Inkdrop devuelven 404:** importación, exportación, historial de revisiones y lista de atajos. Para esas funciones la fuente es [inkdrop.app/features](https://www.inkdrop.app/features).
 
@@ -142,11 +142,11 @@ Las sondas manejaron la app empaquetada con perfiles temporales y no tocaron dat
 
 Las tres decisiones están tomadas.
 
-| ID  | Decisión                       | Opciones                                                                            | Estado                                                                                                                | Afecta         |
-| --- | ------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------- |
-| D-1 | Imágenes remotas en el preview | Mantener el bloqueo actual, cargarlas siempre como Inkdrop, o cargarlas con permiso | **Decidido: con permiso.** Bloqueadas por defecto. Se permiten por nota o para todas en Preferencias, solo por HTTPS. | Preview        |
-| D-2 | Protocolo de sincronización    | Compatible con CouchDB como Inkdrop, o propio sobre el `sync_outbox` existente      | **Decidido: CouchDB**, con cifrado de extremo a extremo obligatorio.                                                  | FAL-16, FAL-17 |
-| D-3 | Compatibilidad de plugins      | API compatible con plugins de Inkdrop, o API propia con permisos limitados          | **Decidido: compatibilidad parcial sin Node.** Los plugins se ejecutan aislados, sin red ni acceso a archivos.        | FAL-18, FAL-19 |
+| ID  | Decisión                       | Opciones                                                                            | Estado                                                                                                                  | Afecta         |
+| --- | ------------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
+| D-1 | Imágenes remotas en el preview | Mantener el bloqueo actual, cargarlas siempre como Inkdrop, o cargarlas con permiso | **Decidido: con permiso.** Bloqueadas por defecto. Se permiten por nota o para todas en Preferencias, solo por HTTPS.   | Preview        |
+| D-2 | Protocolo de sincronización    | Compatible con CouchDB como Inkdrop, o propio sobre el `sync_outbox` existente      | **Decidido: CouchDB**, con cifrado de extremo a extremo obligatorio.                                                    | FAL-16, FAL-17 |
+| D-3 | Compatibilidad de plugins      | API compatible con plugins de Inkdrop, o API propia con permisos limitados          | **Cambiado el 2026-12-04: como Inkdrop.** Con plugins activados se ejecutan en la ventana con Node; sin ellos, aislada. | FAL-18, FAL-19 |
 
 ## Diferencias técnicas
 
@@ -491,23 +491,23 @@ La ausencia de estas funciones se comprobó en el código fuente.
 
 ### P2: paridad importante
 
-| ID     | Función                        | Qué ofrece Inkdrop                                                         | Implementación propuesta                                                                                                                                                                                                                                                                     |
-| ------ | ------------------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FAL-08 | Esquema de la nota             | Encabezados y tareas con la posición actual resaltada                      | **Resuelto el 2026-11-18.** Panel con la posición actual y fuente `#` en la paleta.                                                                                                                                                                                                          |
-| FAL-09 | Buscar en el preview           | Búsqueda también dentro de bloques de código                               | **Resuelto el 2026-11-18.** Cmd/Ctrl+F fuera del editor busca en el preview, también dentro del código.                                                                                                                                                                                      |
-| FAL-10 | Visor de imágenes              | Se abre con doble clic                                                     | **Resuelto el 2026-11-18.** Se abre con doble clic o Enter, con zoom por botones y teclado.                                                                                                                                                                                                  |
-| FAL-11 | Pegado inteligente de enlaces  | Pegar URL sobre una selección crea un enlace, con título automático        | **Resuelto el 2026-11-18.** Menú de formato al pegar. El título se pide sólo con la preferencia activa o a petición en cada enlace.                                                                                                                                                          |
-| FAL-12 | Tema automático claro y oscuro | Sigue la apariencia del sistema                                            | **Resuelto el 2026-11-18.** Preferencias permite seguir la apariencia del sistema con un tema claro y otro oscuro.                                                                                                                                                                           |
-| FAL-13 | Archivo `keymap.json`          | Selectores CSS, secuencias, `native!`, `unset!` y `abort!`                 | **Resuelto el 2026-11-18.** `keymap.json` admite selectores, secuencias, `native!`, `unset!` y `abort!`, se recarga al guardar y muestra sus errores en Preferencias.                                                                                                                        |
-| FAL-14 | Servidor HTTP local            | Puerto 19840, autenticación básica, notas, notebooks, etiquetas y archivos | **Resuelto el 2026-11-18.** API HTTP desactivada por defecto, solo en `127.0.0.1`, con contraseña en el llavero del sistema. Ofrece notas, notebooks y etiquetas. No expone archivos adjuntos.                                                                                               |
-| FAL-15 | Servidor MCP                   | Agentes que buscan, leen, crean y actualizan notas                         | **Resuelto el 2026-11-18.** Servidor MCP en `/mcp` para buscar, leer, crear y editar notas, sin herramientas de borrado. Al editar la nota abierta se conservan el cursor y el historial.                                                                                                    |
-| FAL-16 | Sincronización                 | Servidor propio o CouchDB, con fusión automática de conflictos             | **Resuelto el 2026-11-18.** Sincroniza notas, notebooks, etiquetas e imágenes de hasta 4 MB con un servidor CouchDB. En un conflicto gana la versión más reciente y la otra se conserva como copia. El kit de `docs/deploy/couchdb` se desplegó y probó en un servidor real.                 |
-| FAL-17 | Cifrado de extremo a extremo   | AES-256-GCM con clave derivada por PBKDF2                                  | **Resuelto el 2026-11-18.** Todo se cifra con AES-256-GCM antes de salir del equipo, con una clave derivada por PBKDF2. El servidor nunca recibe la frase de cifrado.                                                                                                                        |
-| FAL-18 | Plugins                        | `activate`, `deactivate`, comandos, layouts e `ipm`                        | **Resuelto en parte el 2026-11-18.** Los plugins se ejecutan aislados, sin Node ni red, con `activate`, `deactivate`, comandos, atajos, notas y notificaciones. No admite componentes visuales (`layouts`), plugins que usen Node o Electron, ni la instalación desde el catálogo con `ipm`. |
-| FAL-19 | Script `init.js`               | JavaScript del usuario al arrancar                                         | **Resuelto el 2026-11-18.** `init.js` se activa de forma explícita y se ejecuta con las mismas limitaciones que un plugin.                                                                                                                                                                   |
-| FAL-20 | Atajos globales y nota rápida  | Mostrar u ocultar la ventana, nota rápida, bandeja del sistema             | **Resuelto el 2026-11-18.** Hay atajos globales, bandeja del sistema y nota rápida en su propia ventana, todos desactivados por defecto.                                                                                                                                                     |
-| FAL-21 | Muestras de color              | Muestra junto a `#hex`, `rgb()` y `hsl()` en código en línea               | **Resuelto el 2026-11-18.** Disponible en el preview y en la exportación a HTML y PDF.                                                                                                                                                                                                       |
-| FAL-22 | Copiar ID y arrastrar enlaces  | Copiar ID de nota, notebook y etiqueta. Arrastrar una nota como enlace     | **Resuelto el 2026-11-18.** Copia el ID de notas y notebooks y el nombre de etiquetas. Arrastrar una nota al editor inserta su enlace.                                                                                                                                                       |
+| ID     | Función                        | Qué ofrece Inkdrop                                                         | Implementación propuesta                                                                                                                                                                                                                                                     |
+| ------ | ------------------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FAL-08 | Esquema de la nota             | Encabezados y tareas con la posición actual resaltada                      | **Resuelto el 2026-11-18.** Panel con la posición actual y fuente `#` en la paleta.                                                                                                                                                                                          |
+| FAL-09 | Buscar en el preview           | Búsqueda también dentro de bloques de código                               | **Resuelto el 2026-11-18.** Cmd/Ctrl+F fuera del editor busca en el preview, también dentro del código.                                                                                                                                                                      |
+| FAL-10 | Visor de imágenes              | Se abre con doble clic                                                     | **Resuelto el 2026-11-18.** Se abre con doble clic o Enter, con zoom por botones y teclado.                                                                                                                                                                                  |
+| FAL-11 | Pegado inteligente de enlaces  | Pegar URL sobre una selección crea un enlace, con título automático        | **Resuelto el 2026-11-18.** Menú de formato al pegar. El título se pide sólo con la preferencia activa o a petición en cada enlace.                                                                                                                                          |
+| FAL-12 | Tema automático claro y oscuro | Sigue la apariencia del sistema                                            | **Resuelto el 2026-11-18.** Preferencias permite seguir la apariencia del sistema con un tema claro y otro oscuro.                                                                                                                                                           |
+| FAL-13 | Archivo `keymap.json`          | Selectores CSS, secuencias, `native!`, `unset!` y `abort!`                 | **Resuelto el 2026-11-18.** `keymap.json` admite selectores, secuencias, `native!`, `unset!` y `abort!`, se recarga al guardar y muestra sus errores en Preferencias.                                                                                                        |
+| FAL-14 | Servidor HTTP local            | Puerto 19840, autenticación básica, notas, notebooks, etiquetas y archivos | **Resuelto el 2026-11-18.** API HTTP desactivada por defecto, solo en `127.0.0.1`, con contraseña en el llavero del sistema. Ofrece notas, notebooks y etiquetas. No expone archivos adjuntos.                                                                               |
+| FAL-15 | Servidor MCP                   | Agentes que buscan, leen, crean y actualizan notas                         | **Resuelto el 2026-11-18.** Servidor MCP en `/mcp` para buscar, leer, crear y editar notas, sin herramientas de borrado. Al editar la nota abierta se conservan el cursor y el historial.                                                                                    |
+| FAL-16 | Sincronización                 | Servidor propio o CouchDB, con fusión automática de conflictos             | **Resuelto el 2026-11-18.** Sincroniza notas, notebooks, etiquetas e imágenes de hasta 4 MB con un servidor CouchDB. En un conflicto gana la versión más reciente y la otra se conserva como copia. El kit de `docs/deploy/couchdb` se desplegó y probó en un servidor real. |
+| FAL-17 | Cifrado de extremo a extremo   | AES-256-GCM con clave derivada por PBKDF2                                  | **Resuelto el 2026-11-18.** Todo se cifra con AES-256-GCM antes de salir del equipo, con una clave derivada por PBKDF2. El servidor nunca recibe la frase de cifrado.                                                                                                        |
+| FAL-18 | Plugins                        | `activate`, `deactivate`, comandos, layouts e `ipm`                        | **Resuelto en parte el 2026-12-04.** Instala desde el catálogo de Inkdrop con dependencias de npm y ejecuta los plugins con Node, como Inkdrop: comandos, atajos, estilos, editor CodeMirror, menú contextual y preview. Faltan los componentes visuales (`layouts`).        |
+| FAL-19 | Script `init.js`               | JavaScript del usuario al arrancar                                         | **Resuelto el 2026-11-18.** `init.js` se activa de forma explícita y se ejecuta con las mismas limitaciones que un plugin.                                                                                                                                                   |
+| FAL-20 | Atajos globales y nota rápida  | Mostrar u ocultar la ventana, nota rápida, bandeja del sistema             | **Resuelto el 2026-11-18.** Hay atajos globales, bandeja del sistema y nota rápida en su propia ventana, todos desactivados por defecto.                                                                                                                                     |
+| FAL-21 | Muestras de color              | Muestra junto a `#hex`, `rgb()` y `hsl()` en código en línea               | **Resuelto el 2026-11-18.** Disponible en el preview y en la exportación a HTML y PDF.                                                                                                                                                                                       |
+| FAL-22 | Copiar ID y arrastrar enlaces  | Copiar ID de nota, notebook y etiqueta. Arrastrar una nota como enlace     | **Resuelto el 2026-11-18.** Copia el ID de notas y notebooks y el nombre de etiquetas. Arrastrar una nota al editor inserta su enlace.                                                                                                                                       |
 
 ### P3: ecosistema
 
@@ -544,3 +544,34 @@ Estas áreas pasaron las pruebas y coinciden con la documentación de Inkdrop:
 - **Datos:** respaldo continuo con `state`, `data` y `_deleted`, restauración, y exportación de notas a Markdown, HTML y PDF.
 
 Hay una diferencia intencionada: InkNote permite alertas anidadas, que Inkdrop no admite. Ya está documentada en `docs/architecture.md`.
+
+## Tarea #2: plugins del catálogo de Inkdrop (fase 1), 2026-12-04
+
+**Decisiones del usuario:** plugins en la ventana, igual que Inkdrop; Node solo
+mientras haya algún plugin activado; primero catálogo y lógica, después
+componentes visuales; instalar las dependencias de npm de cada plugin.
+
+**Qué se hizo:**
+
+- «Explorar catálogo» en Preferencias › Plugins, con búsqueda, descargas y
+  número de paquetes de npm. Instala y activa el plugin.
+- Instalador de dependencias de npm: `semver`, SHA-512, sin scripts, sin copiar
+  los módulos que da InkNote. La extracción de paquetes (temas y plugins) se
+  comparte en `src/main/package-archive.ts`.
+- Entorno `inkdrop` nativo: comandos, configuración persistente, notificaciones,
+  editor, `actions.mde`, `store.dispatch`, `contextMenu`, `markdownRenderer`
+  (`remarkPlugins`, `rehypePlugins`, `remarkCodeComponents`) y base de datos.
+- Archivos `"use babel"` y módulos ES convertidos a CommonJS al instalar.
+
+**Prueba con el catálogo real (app empaquetada):** 24 de 24 comprobaciones.
+Instalación de los 7 plugins y de katex; ventana aislada antes de reiniciar y
+con Node después; vim en el editor; Ctrl+Enter de todo-support; insert-date por
+comando y por el menú contextual; code-fold; índice de toc; fórmula de math.
+
+**Errores encontrados y corregidos en el camino:** code-fold usaba
+`actions.mde.addExtension`; insert-date, `contextMenu.add`; math necesitaba
+React y `remarkCodeComponents`; todo-support mezcla `import` con
+`module.exports`. La purga de la caché fallaba en macOS por el enlace
+`/var` → `/private/var`.
+
+**Pendiente (fase 2):** componentes visuales de los plugins en layouts.

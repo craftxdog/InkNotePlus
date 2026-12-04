@@ -2,11 +2,13 @@ import {
   memo,
   useDeferredValue,
   useMemo,
+  useSyncExternalStore,
   createContext,
   useContext,
   useLayoutEffect,
   useRef,
   type ComponentProps,
+  type ComponentType,
   type ReactNode,
   lazy,
   Suspense,
@@ -28,6 +30,7 @@ import {
 } from './markdown-source-map';
 import { splitMarkdownBlocks } from './markdown-blocks';
 import { findHeading } from './heading-slug';
+import { pluginMarkdown } from '../plugins/markdown-renderer';
 import { remarkHighlights } from './highlights';
 import { linkedNoteId } from '../../shared/note-link';
 import { remarkGithubAlerts } from './github-alerts';
@@ -76,18 +79,22 @@ const transformUrl = (url: string, key: string) =>
 const PreviewMarkdownBlock = memo(function PreviewMarkdownBlock({
   text,
   line,
+  extra,
 }: {
   text: string;
   line: number;
+  // remark/rehype plugins added by Inkdrop plugins; a new list re-renders.
+  extra: { remark: readonly unknown[]; rehype: readonly unknown[] };
 }) {
   const plugins = useMemo(
-    () => [[remarkLineOffset, { line }] as const, ...gfm],
-    [line],
+    () => [[remarkLineOffset, { line }] as const, ...gfm, ...extra.remark],
+    [line, extra],
   );
+  const rehype = useMemo(() => [...sourceText, ...extra.rehype], [extra]);
   return (
     <Markdown
       remarkPlugins={plugins as never}
-      rehypePlugins={sourceText}
+      rehypePlugins={rehype as never}
       skipHtml
       components={components}
       urlTransform={transformUrl}
@@ -153,9 +160,28 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   const openNoteLink = useWorkspace((state) => state.openNoteLink);
   const toggle = useWorkspace((state) => state.toggleTask);
   const noteId = useWorkspace((state) => state.document.noteId);
+  const pluginVersion = useSyncExternalStore(
+    pluginMarkdown.subscribe,
+    pluginMarkdown.version,
+  );
+  // A new snapshot each time a plugin edits the lists (the version changes).
+  const extra = useMemo(
+    () => ({
+      version: pluginVersion,
+      remark: [...pluginMarkdown.markdownRenderer.remarkPlugins],
+      rehype: [...pluginMarkdown.markdownRenderer.rehypePlugins],
+    }),
+    [pluginVersion],
+  );
+  // Plugins such as a table of contents need the whole note at once, so
+  // with plugin renderers the note is not split into blocks.
+  const whole = extra.remark.length > 0 || extra.rehype.length > 0;
   const blocks = useMemo(
-    () => splitMarkdownBlocks(deferredBody),
-    [deferredBody],
+    () =>
+      whole
+        ? [{ text: deferredBody, line: 1, offset: 0 }]
+        : splitMarkdownBlocks(deferredBody),
+    [deferredBody, whole],
   );
   const keys = useBlockKeys(
     useMemo(() => blocks.map((block) => block.text), [blocks]),
@@ -181,7 +207,11 @@ export const MarkdownPreview = memo(function MarkdownPreview({
         <div className="mde-preview" aria-label="Vista previa Markdown">
           {blocks.map((block, index) => (
             <BlockOffsetContext key={keys[index]} value={block.offset}>
-              <PreviewMarkdownBlock text={block.text} line={block.line} />
+              <PreviewMarkdownBlock
+                text={block.text}
+                line={block.line}
+                extra={extra}
+              />
             </BlockOffsetContext>
           ))}
         </div>
@@ -351,9 +381,31 @@ function BlockedImage({
   );
 }
 
+type PluginCodeComponent = ComponentType<{
+  lang: string;
+  className?: string;
+  children: string[];
+}>;
+/** The component a plugin registered for a code language, if any. */
+function usePluginCode(language: string) {
+  return useSyncExternalStore(pluginMarkdown.subscribe, () =>
+    pluginMarkdown.codeComponent(language),
+  ) as PluginCodeComponent | null;
+}
+
 function PreviewCode({ children, className }: ComponentProps<'code'>) {
   const math = useWorkspace((state) => state.preferences.mathEnabled);
-  return className?.includes('math-inline') && math ? (
+  const inline = className?.includes('math-inline');
+  const Plugin = usePluginCode(inline ? 'inline_math' : '');
+  if (inline && Plugin)
+    return (
+      <Suspense fallback={<code>{children}</code>}>
+        <Plugin lang="inline_math" className={className}>
+          {[String(children)]}
+        </Plugin>
+      </Suspense>
+    );
+  return inline && math ? (
     <Suspense fallback={<code>{children}</code>}>
       <Equation code={String(children)} inline />
     </Suspense>
@@ -370,6 +422,7 @@ function PreviewBlock({ node }: ComponentProps<'pre'> & ExtraProps) {
     (state) => state.preferences.codeLineNumbers,
   );
   const context = useContext(PreviewContext);
+  const Plugin = usePluginCode(language?.replace(/^language-/, '') ?? '');
   // Code fences own their source positions; react-markdown puts them on code.
   const source = element
     ? Object.fromEntries(
@@ -378,6 +431,25 @@ function PreviewBlock({ node }: ComponentProps<'pre'> & ExtraProps) {
         ),
       )
     : {};
+  if (Plugin && language)
+    return (
+      <div {...source} className="plugin-code-block">
+        <Suspense
+          fallback={
+            <pre>
+              <code>{text}</code>
+            </pre>
+          }
+        >
+          <Plugin
+            lang={language.replace(/^language-/, '')}
+            className={language}
+          >
+            {[text]}
+          </Plugin>
+        </Suspense>
+      </div>
+    );
   if (language === 'language-math' && math)
     return (
       <div {...source} className="math-block">

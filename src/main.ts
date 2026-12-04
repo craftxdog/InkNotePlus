@@ -18,6 +18,8 @@ import { contextMenuTemplate } from './main/context-menu';
 import { appMenuTemplate } from './main/app-menu';
 import { createKeymapFile } from './main/keymap-file';
 import { createPluginStore } from './main/plugins/plugin-store';
+import { PluginRegistry } from './main/plugins/plugin-registry';
+import { installDependencies } from './main/plugins/npm-installer';
 import { registerPluginHandlers } from './main/ipc/plugin-handlers';
 import { pluginHostUrl } from './shared/plugins';
 import { createDesktopIntegration } from './main/desktop-integration';
@@ -94,13 +96,19 @@ import { registerLibraryHandlers } from './main/ipc/library-handlers';
 import { SqliteLibraryRepository } from './infrastructure/sqlite/sqlite-library-repository';
 import { createContentSecurityPolicy } from './main/security';
 import { getConfigPath, getDatabasePath } from './main/storage';
-import { createMainWindowOptions } from './main/window-options';
+import {
+  createMainWindowOptions,
+  nativePluginsEnabled,
+} from './main/window-options';
 import { configureAppIcon, getAppIconPath } from './main/app-icon';
 import { IPC_CHANNELS, type NoteChangedEvent } from './shared/ipc';
 import { coreConfig } from './application/core-config';
 import { ThemeService } from './main/themes/theme-service';
 import { ThemeRegistry } from './main/themes/theme-registry';
-import { downloadThemeResource } from './main/themes/download';
+import {
+  downloadResource,
+  downloadThemeResource,
+} from './main/themes/download';
 import { registerThemeHandlers } from './main/ipc/theme-handlers';
 import { readAsset } from './main/asset-protocol';
 import { registerImageHandlers } from './main/ipc/image-handlers';
@@ -127,7 +135,22 @@ if (started) {
   app.quit();
 }
 
-app.enableSandbox();
+// Plugins run in the main window with Node, like Inkdrop, which the global
+// renderer sandbox would forbid. Without enabled plugins everything stays
+// sandboxed. The mode is fixed for the session; a change asks to restart.
+const startedWithPlugins = (() => {
+  try {
+    const startup = new Configuration(
+      new JsonConfigStorage(getConfigPath(app.getPath('userData'))),
+    );
+    for (const definition of coreConfigDefinitions)
+      startup.register(definition);
+    return nativePluginsEnabled(startup);
+  } catch {
+    return false;
+  }
+})();
+if (!startedWithPlugins) app.enableSandbox();
 
 const isDevelopment = Boolean(MAIN_WINDOW_VITE_DEV_SERVER_URL);
 const styleNonce = randomBytes(24).toString('base64');
@@ -409,6 +432,37 @@ const noteWindows = createNoteWindows({
   },
 });
 
+// Turning the first plugin on, or the last one off, changes how the window
+// runs; that only takes effect after a restart.
+let pluginRestartAsked = false;
+function askToRestartForPlugins(active: Configuration) {
+  const wanted = nativePluginsEnabled(active);
+  if (wanted === startedWithPlugins) {
+    pluginRestartAsked = false;
+    return;
+  }
+  if (pluginRestartAsked || !mainWindow) return;
+  pluginRestartAsked = true;
+  void dialog
+    .showMessageBox(mainWindow, {
+      type: 'info',
+      message: wanted
+        ? 'Reinicia InkNote para activar los plugins'
+        : 'Reinicia InkNote para volver a aislar la ventana',
+      detail: wanted
+        ? 'Los plugins se ejecutan en la ventana con acceso a tus archivos y a la red, como en Inkdrop.'
+        : 'Ya no hay plugins activos. Al reiniciar, la ventana vuelve a ejecutarse aislada.',
+      buttons: ['Reiniciar ahora', 'Más tarde'],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    .then(({ response }) => {
+      if (response !== 0) return;
+      app.relaunch();
+      app.quit();
+    });
+}
+
 function createWindow(activeConfiguration: Configuration): BrowserWindow {
   const window = new BrowserWindow(
     createMainWindowOptions({
@@ -416,6 +470,8 @@ function createWindow(activeConfiguration: Configuration): BrowserWindow {
       isDevelopment,
       preloadPath: path.join(__dirname, 'preload.cjs'),
       iconPath: getAppIconPath(),
+      // The window keeps the mode it started with; a change asks to restart.
+      allowPlugins: startedWithPlugins,
     }),
   );
 
@@ -500,6 +556,7 @@ function initializeCoreModules(): Configuration {
           installAppMenu(configuration);
           applyLocalApi(configuration);
           applySyncProxy(configuration);
+          askToRestartForPlugins(configuration);
         },
       });
     },
@@ -587,6 +644,14 @@ function initializeCoreModules(): Configuration {
         ipc: ipcMain,
         getWindow: () => mainWindow,
         store: createPluginStore(app.getPath('userData')),
+        registry: new PluginRegistry((url, max) =>
+          downloadThemeResource(fetch, url, max),
+        ),
+        installDependencies: (folder, dependencies) =>
+          installDependencies(folder, dependencies, {
+            fetchResource: (url, max) =>
+              downloadResource(fetch, url, max, ['https://registry.npmjs.org']),
+          }),
       });
     },
     deactivate() {

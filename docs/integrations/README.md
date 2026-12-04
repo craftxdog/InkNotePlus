@@ -93,9 +93,21 @@ InkNote crea una nota por libro con sus subrayados y notas.
 
 ## Plugins
 
-Instala un plugin desde **Preferencias > Plugins > Instalar desde una carpeta**. La
-carpeta necesita un `package.json` con `name`, `version` y `main`, en formato CommonJS.
-Los atajos se leen de `keymaps/*.json`.
+Instala un plugin desde **Preferencias > Plugins > Explorar catálogo** (el catálogo
+de Inkdrop) o desde **Instalar desde una carpeta**. La carpeta necesita un
+`package.json` con `name`, `version` y `main`. Los atajos se leen de
+`keymaps/*.json` y los estilos de `styles/*.css`.
+
+Como en Inkdrop, los plugins activados se ejecutan en la ventana con acceso
+completo a Node, a tus archivos y a la red. Instala solo plugins en los que
+confíes. Al activar el primer plugin, o desactivar el último, InkNote pide
+reiniciar; sin plugins la ventana sigue aislada.
+
+Al instalar desde el catálogo, InkNote descarga las dependencias de npm del
+plugin desde registry.npmjs.org, comprueba su SHA-512 y no ejecuta scripts de
+instalación. Los archivos `"use babel"` o con `import` se convierten a CommonJS
+una vez, al instalar. `inkdrop`, `event-kit`, React y `@codemirror/*` los
+proporciona InkNote.
 
 Disponible en el objeto global `inkdrop`:
 
@@ -105,6 +117,11 @@ Disponible en el objeto global `inkdrop`:
 | `notifications.addInfo` y variantes                                 | Mostrar avisos                                   |
 | `main.dataStore.getLocalDB()`                                       | Leer y guardar notas, notebooks y etiquetas      |
 | `editor.getValue`, `editor.getSelection`, `editor.replaceSelection` | Trabajar con la nota abierta, de forma asíncrona |
-| `config.get`, `config.set`                                          | Ajustes durante la sesión                        |
+| `config.get`, `config.set`, `config.observe`                        | Ajustes, guardados entre sesiones                |
+| `getActiveEditor`, `onEditorLoad`                                   | La vista de CodeMirror 6 de la nota abierta      |
+| `store.dispatch(actions.mde.addExtension(ext))`                     | Añadir extensiones de CodeMirror                 |
+| `contextMenu.add`                                                   | Opciones en el menú del clic derecho             |
+| `markdownRenderer.remarkPlugins`, `remarkCodeComponents`            | Ampliar el preview                               |
 
-Los plugins no tienen Node, Electron, red ni componentes visuales.
+Los componentes visuales en layouts (barras laterales, diálogos) aún no están
+disponibles.

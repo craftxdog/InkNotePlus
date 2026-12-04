@@ -455,7 +455,7 @@ export function installShortcuts(
           if (
             !id &&
             best.command !== 'abort!' &&
-            !state.runPluginCommand(best.command)
+            !state.runPluginCommand(best.command, event.target)
           )
             return;
           if (id) {

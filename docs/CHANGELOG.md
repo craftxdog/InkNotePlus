@@ -13,8 +13,15 @@
   puente (`--mcp-stdio`) y lee la contraseña del llavero, así que la
   configuración de Claude no la guarda. También hay configuraciones para copiar
   para Claude Code, Cursor, Windsurf y VS Code.
+- «Explorar catálogo» en Preferencias › Plugins instala plugins del catálogo de
+  Inkdrop con sus dependencias de npm. Se probaron vim, code-fold, todo-support,
+  insert-date, toc, markdown-emoji y math.
 
 ### Cambiado
+
+- Con algún plugin activado, los plugins se ejecutan en la ventana con acceso
+  completo a Node, como en Inkdrop, en lugar de aislados. Activar o desactivar
+  el primer plugin pide reiniciar. Sin plugins, la ventana sigue aislada.
 
 - El botón para mostrar la lista de notas ya no aparece en la barra del editor
   cuando la lista está visible. Solo se muestra en ventanas estrechas, donde la

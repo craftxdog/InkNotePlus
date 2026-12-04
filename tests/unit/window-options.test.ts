@@ -8,7 +8,10 @@ import {
   coreConfig,
   coreConfigDefinitions,
 } from '../../src/application/core-config';
-import { createMainWindowOptions } from '../../src/main/window-options';
+import {
+  createMainWindowOptions,
+  nativePluginsEnabled,
+} from '../../src/main/window-options';
 
 class MemoryConfigStorage implements ConfigStorage {
   read(): Record<string, unknown> {
@@ -79,5 +82,50 @@ describe('main window options', () => {
     expect(options.height).toBe(520);
     expect(options.backgroundColor).toBe('#002b36');
     expect(options.webPreferences?.devTools).toBe(true);
+  });
+});
+
+describe('main window with plugins', () => {
+  it('stays isolated while no plugin is enabled', () => {
+    expect(nativePluginsEnabled(createConfiguration())).toBe(false);
+  });
+
+  it('gives the window Node, like Inkdrop, while a plugin is enabled', () => {
+    const configuration = createConfiguration();
+    configuration.set(coreConfig.appearance, {
+      ...configuration.get(coreConfig.appearance),
+      enabledPlugins: ['vim'],
+    });
+    expect(nativePluginsEnabled(configuration)).toBe(true);
+    const options = createMainWindowOptions({
+      configuration,
+      isDevelopment: false,
+      preloadPath: '/app/preload.cjs',
+      iconPath: '/app/icon.png',
+      allowPlugins: true,
+    });
+    // Note windows never run plugins, so they keep their isolation.
+    expect(
+      createMainWindowOptions({
+        configuration,
+        isDevelopment: false,
+        preloadPath: '/app/preload.cjs',
+        iconPath: '/app/icon.png',
+      }).webPreferences,
+    ).toMatchObject({
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    });
+    expect(options.webPreferences).toMatchObject({
+      contextIsolation: false,
+      sandbox: false,
+      nodeIntegration: true,
+      // Frames and workers stay without Node.
+      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInWorker: false,
+      webSecurity: true,
+      webviewTag: false,
+    });
   });
 });

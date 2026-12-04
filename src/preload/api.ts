@@ -4,6 +4,13 @@ import {
   pluginInstallResultSchema,
   pluginListResultSchema,
   pluginLoadResultSchema,
+  pluginNativeLoadResultSchema,
+  type PluginNativeBundle,
+  pluginBrowseInputSchema,
+  pluginBrowseResultSchema,
+  pluginCatalogInstallResultSchema,
+  type PluginBrowseInput,
+  type RegistryPlugin,
   pluginNameSchema,
   type PluginBundle,
   type PluginInfo,
@@ -234,6 +241,9 @@ export interface InkNoteApi {
     install(): Promise<Result<PluginInstallResponse | null>>;
     remove(name: string): Promise<Result<boolean>>;
     load(name: string): Promise<Result<PluginBundle | null>>;
+    loadNative(name: string): Promise<Result<PluginNativeBundle | null>>;
+    browse(input: PluginBrowseInput): Promise<Result<RegistryPlugin[]>>;
+    installFromCatalog(name: string): Promise<Result<PluginInstallResponse>>;
     openInit(): Promise<Result<boolean>>;
   };
   sync: {
@@ -490,6 +500,30 @@ export function createInkNoteApi(
           name,
           pluginNameSchema,
           pluginLoadResultSchema,
+        ),
+      loadNative: (name) =>
+        invoke(
+          ipcRenderer,
+          PLUGIN_CHANNELS.loadNative,
+          name,
+          pluginNameSchema,
+          pluginNativeLoadResultSchema,
+        ),
+      browse: (input) =>
+        invoke(
+          ipcRenderer,
+          PLUGIN_CHANNELS.browse,
+          input,
+          pluginBrowseInputSchema,
+          pluginBrowseResultSchema,
+        ),
+      installFromCatalog: (name) =>
+        invoke(
+          ipcRenderer,
+          PLUGIN_CHANNELS.installFromCatalog,
+          name,
+          pluginNameSchema,
+          pluginCatalogInstallResultSchema,
         ),
       openInit: () =>
         invoke(

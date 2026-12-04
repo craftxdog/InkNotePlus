@@ -158,9 +158,10 @@ export interface WorkspaceActions {
   clearPlugin(plugin: string): void;
   registerPluginRunner(
     plugin: string,
-    run: (command: string) => void,
+    // Returns false when no handler took the command (key goes on).
+    run: (command: string, target?: EventTarget | null) => boolean | void,
   ): () => void;
-  runPluginCommand(name: string): boolean;
+  runPluginCommand(name: string, target?: EventTarget | null): boolean;
   runAi: InkNoteApi['ai']['run'];
   cancelAi: InkNoteApi['ai']['cancel'];
   getAiStatus: InkNoteApi['ai']['status'];

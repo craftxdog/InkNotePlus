@@ -59,6 +59,8 @@ const fields = {
   sidebarWidth: z.number().int().min(160).max(400),
   noteListWidth: z.number().int().min(220).max(480),
   editorMode: editorModeSchema,
+  // Where the Editor / Both / Preview selector sits: top bar or right edge.
+  editorModeSwitchPlacement: z.enum(['top', 'side']),
   splitRatio: z.number().int().min(20).max(80),
   defaultNotebookId: z.uuid().nullable(),
   notebookScopeId: z.uuid().nullable(),
@@ -117,6 +119,7 @@ export const defaultPreferences: Preferences = {
   sidebarWidth: 220,
   noteListWidth: 300,
   editorMode: 'split',
+  editorModeSwitchPlacement: 'top',
   splitRatio: 50,
   defaultNotebookId: null,
   notebookScopeId: null,

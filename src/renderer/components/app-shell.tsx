@@ -86,6 +86,11 @@ export function AppShell() {
     !resolved.compact ||
     layout.distractionFreeEnabled ||
     compactPane === 'editor';
+  // Only a narrow window hides the list behind the editor; elsewhere the
+  // list is on screen and a button to show it would be noise.
+  const showNotes = resolved.compact
+    ? () => setCompactPane('notes')
+    : undefined;
   const toggleSidebar = () => {
     toggleWorkspaceSidebar(width);
   };
@@ -169,10 +174,10 @@ export function AppShell() {
         />
       )}
       {multipleNotes ? (
-        <SelectedNotesPanel onShowNotes={() => setCompactPane('notes')} />
+        <SelectedNotesPanel onShowNotes={showNotes} />
       ) : (
         <DocumentWorkspace
-          onShowNotes={() => setCompactPane('notes')}
+          onShowNotes={showNotes}
           onToggleSidebar={toggleSidebar}
         />
       )}

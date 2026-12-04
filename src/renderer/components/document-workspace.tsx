@@ -64,6 +64,7 @@ import { executeShortcut } from '../shortcuts';
 import { noteLinkCompletion } from '../editor/note-link-completion';
 import { IconButton } from './icon-button';
 import { TagBadge } from './tag-badge';
+import { TagInput } from './tag-input';
 import { StatusPicker } from './status-picker';
 import { CommitRange } from './commit-range';
 import { createScrollSync } from '../editor/scroll-sync';
@@ -93,7 +94,8 @@ export function DocumentWorkspace({
   onShowNotes,
   onToggleSidebar,
 }: {
-  onShowNotes: () => void;
+  /** Shown only when the note list is hidden behind the editor. */
+  onShowNotes?: () => void;
   onToggleSidebar: () => void;
 }) {
   const store = useWorkspaceStore();
@@ -290,24 +292,67 @@ export function DocumentWorkspace({
   const setMetadata = (patch: Partial<typeof draft.metadata>) => {
     updateDraft({ metadata: { ...draft.metadata, ...patch } });
   };
+  const modeSwitchPlacement = preferences.editorModeSwitchPlacement;
+  // One selector, shown in the top bar or as a vertical bar on the right edge
+  // of the editor body: over the preview when it shows, else over the editor.
+  const modeSwitch = (
+    <div
+      className={`editor-mode-switch${
+        modeSwitchPlacement === 'side' ? ' editor-mode-switch--side' : ''
+      }`}
+      role="toolbar"
+      aria-label="Modo del editor"
+      aria-orientation={
+        modeSwitchPlacement === 'side' ? 'vertical' : 'horizontal'
+      }
+    >
+      <IconButton
+        icon={Pencil}
+        label="Sólo editor"
+        active={mode === 'edit'}
+        onClick={() => {
+          void updatePreferences({ editorMode: 'edit' });
+        }}
+      />
+      <IconButton
+        icon={Columns2}
+        label="Editor y vista previa"
+        active={mode === 'split'}
+        onClick={() => {
+          void updatePreferences({ editorMode: 'split' });
+        }}
+      />
+      <IconButton
+        icon={Eye}
+        label="Sólo vista previa"
+        active={mode === 'preview'}
+        onClick={() => {
+          void updatePreferences({ editorMode: 'preview' });
+        }}
+      />
+    </div>
+  );
   return (
     <main
       className="editor-layout"
       aria-label="Editor"
       data-editor-mode={mode}
+      data-mode-switch={preferences.editorModeSwitchPlacement}
       data-readable-width={preferences.readableLineLength}
       style={{ '--editor-ratio': `${splitRatio}%` } as CSSProperties}
     >
       <header className="editor-topbar window-drag-region">
         <div className="editor-navigation">
-          <IconButton
-            icon={PanelLeft}
-            label="Mostrar lista de notas"
-            onClick={() => {
-              onShowNotes();
-              if (distraction) setDistraction(false);
-            }}
-          />
+          {onShowNotes && (
+            <IconButton
+              icon={PanelLeft}
+              label="Mostrar lista de notas"
+              onClick={() => {
+                onShowNotes();
+                if (distraction) setDistraction(false);
+              }}
+            />
+          )}
           <IconButton
             icon={distraction ? Minimize2 : Maximize2}
             label={
@@ -331,36 +376,7 @@ export function DocumentWorkspace({
             onClick={() => void navigateHistory(1)}
           />
         </div>
-        <div
-          className="editor-mode-switch"
-          role="group"
-          aria-label="Modo del editor"
-        >
-          <IconButton
-            icon={Pencil}
-            label="Sólo editor"
-            active={mode === 'edit'}
-            onClick={() => {
-              void updatePreferences({ editorMode: 'edit' });
-            }}
-          />
-          <IconButton
-            icon={Columns2}
-            label="Editor y vista previa"
-            active={mode === 'split'}
-            onClick={() => {
-              void updatePreferences({ editorMode: 'split' });
-            }}
-          />
-          <IconButton
-            icon={Eye}
-            label="Sólo vista previa"
-            active={mode === 'preview'}
-            onClick={() => {
-              void updatePreferences({ editorMode: 'preview' });
-            }}
-          />
-        </div>
+        {modeSwitchPlacement === 'top' && modeSwitch}
         <div className="editor-actions">
           <span className="save-status" role="status">
             {isSaving
@@ -622,6 +638,7 @@ export function DocumentWorkspace({
           )}
           <div className="editor-body">
             <UiSlot name="mde" />
+            {modeSwitchPlacement === 'side' && modeSwitch}
             <section className="pane pane--editor" aria-label="Edición de nota">
               {nonce && !inTrash ? (
                 <MarkdownEditor
@@ -809,16 +826,10 @@ function EditorMetadata({ disabled }: { disabled: boolean }) {
   const metadata = useWorkspace((state) => state.document.metadata);
   const update = useWorkspace((state) => state.updateDraft);
   const books = useWorkspace((state) => state.library.notebooks);
-  const [tag, setTag] = useState('');
-  const commitTag = () => {
-    const value = tag.trim();
-    if (
-      value &&
-      !metadata.tags.includes(value) &&
-      metadata.tags.length < maxNoteTags
-    )
-      update({ metadata: { ...metadata, tags: [...metadata.tags, value] } });
-    setTag('');
+  const knownTags = useWorkspace((state) => state.library.tags);
+  const addTag = (name: string) => {
+    if (!metadata.tags.includes(name) && metadata.tags.length < maxNoteTags)
+      update({ metadata: { ...metadata, tags: [...metadata.tags, name] } });
   };
   return (
     <div className="editor-meta">
@@ -857,20 +868,12 @@ function EditorMetadata({ disabled }: { disabled: boolean }) {
             <TagBadge name={name} />
           </button>
         ))}
-        <input
-          aria-label="Añadir etiqueta"
-          placeholder="Añadir etiquetas"
+        <TagInput
+          known={knownTags.map((tag) => tag.name)}
+          applied={metadata.tags}
           disabled={disabled || metadata.tags.length >= maxNoteTags}
           maxLength={maxTagLength}
-          value={tag}
-          onChange={(event) => setTag(event.target.value)}
-          onBlur={commitTag}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ',') {
-              event.preventDefault();
-              commitTag();
-            }
-          }}
+          onAdd={addTag}
         />
       </div>
     </div>

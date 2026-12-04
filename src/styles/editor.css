@@ -121,6 +121,40 @@
   .editor-tags input::placeholder {
     color: var(--input-placeholder-color);
   }
+  .tag-input {
+    position: relative;
+  }
+  .tag-input-options {
+    position: absolute;
+    inset-block-start: calc(100% + var(--4px));
+    inset-inline-start: 0;
+    z-index: 30;
+    min-inline-size: 14em;
+    max-inline-size: min(22em, calc(100vi - var(--16px)));
+    max-block-size: min(18em, 50vb);
+    margin: 0;
+    padding: var(--4px) 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+    border: var(--dropdown-menu-border);
+    border-radius: var(--dropdown-menu-border-radius);
+    box-shadow: var(--dropdown-menu-box-shadow);
+    background: var(--dropdown-menu-background);
+    color: var(--dropdown-menu-item-color);
+  }
+  .tag-input-option {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--32px);
+    padding: var(--4px) var(--12px);
+    font-size: var(--small);
+    cursor: pointer;
+  }
+  .tag-input-option[aria-selected='true'] {
+    background: var(--dropdown-selected-background);
+    color: var(--dropdown-selected-color);
+  }
   .remove-tag {
     border: 0;
     padding: 0;
@@ -340,6 +374,33 @@
   }
   .editor-layout[data-editor-mode='preview'] .pane--preview {
     border: 0;
+  }
+  /* Side placement: a vertical selector on the right edge of the body, which
+     is the preview when it shows and the editor otherwise. That pane keeps
+     room on its right so the selector never covers text. */
+  .editor-mode-switch--side {
+    position: absolute;
+    z-index: 6;
+    inset-block-start: var(--12px);
+    inset-inline-end: var(--16px);
+    flex-direction: column;
+    background: var(--editor-background);
+    box-shadow: var(--dropdown-menu-box-shadow);
+  }
+  .editor-mode-switch--side .icon-button + .icon-button {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border-color);
+  }
+  .editor-layout[data-mode-switch='side']:not([data-editor-mode='edit'])
+    .editor-body
+    > .pane--preview {
+    padding-inline-end: calc(var(--20px) + 48px);
+  }
+  /* CodeMirror's own styles sit outside the layers, so pad our pane. */
+  .editor-layout[data-mode-switch='side'][data-editor-mode='edit']
+    .editor-body
+    > .pane--editor {
+    padding-inline-end: 56px;
   }
   .editor-layout[data-readable-width='true'] .mde-preview {
     max-inline-size: var(--inknote-editor-readable-width, 1024px);

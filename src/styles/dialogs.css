@@ -775,3 +775,26 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.settings-subheading {
+  margin: 12px 0 0;
+  font-size: var(--small);
+  font-weight: var(--font-weights-semibold);
+}
+
+.mcp-client-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mcp-client-row > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-client-row small {
+  color: var(--muted-text-color);
+}

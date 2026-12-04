@@ -373,6 +373,7 @@ export function createWorkspaceStore(
       getLocalApiStatus: () => api.localApi.status(),
       regenerateLocalApiPassword: () => api.localApi.regenerate(),
       onLocalApiChanged: (listener) => api.localApi.onChange(listener),
+      claudeDesktop: (action) => api.localApi.claudeDesktop(action),
       keymap: emptyKeymap,
       reloadWindow: api.reloadWindow,
       transfer: {

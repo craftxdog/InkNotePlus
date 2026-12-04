@@ -9,6 +9,11 @@
 - El selector Editor / Ambos / Vista previa puede ir arriba o como barra vertical
   en el borde derecho (Preferencias › Edición).
 
+- «Conectar con Claude Desktop» en Preferencias › Integraciones. InkNote hace de
+  puente (`--mcp-stdio`) y lee la contraseña del llavero, así que la
+  configuración de Claude no la guarda. También hay configuraciones para copiar
+  para Claude Code, Cursor, Windsurf y VS Code.
+
 ### Cambiado
 
 - El botón para mostrar la lista de notas ya no aparece en la barra del editor

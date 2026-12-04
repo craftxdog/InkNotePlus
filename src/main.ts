@@ -43,6 +43,17 @@ import { createApiCredentials } from './main/local-api/credentials';
 import { createLocalApiServer } from './main/local-api/http-server';
 import { createNotesBackend } from './main/local-api/notes-backend';
 import { scopeNotesBackend } from './main/local-api/notes-scope';
+import {
+  createHttpSender,
+  runStdioBridge,
+} from './main/local-api/stdio-bridge';
+import {
+  claudeDesktopConfigPath,
+  connectClaudeDesktop,
+  disconnectClaudeDesktop,
+  isClaudeDesktopConnected,
+  mcpLaunchCommand,
+} from './main/local-api/mcp-clients';
 import { readClippedPage } from './main/note-import';
 import { storeImage } from './main/image-store';
 import { registerLocalApiHandlers } from './main/ipc/local-api-handlers';
@@ -152,11 +163,18 @@ const noteLinks = createNoteLinkRouter({
   reveal: showMainWindow,
 });
 
-const isPrimaryInstance = claimSingleInstance(app, (argv) => {
-  showMainWindow();
-  const link = noteLinkFromArgv(argv);
-  if (link) noteLinks.open(link);
-});
+// `InkNote --mcp-stdio` is launched by MCP clients such as Claude Desktop. It
+// opens no window and takes no instance lock: it only bridges stdin/stdout to
+// the local server of the open app.
+const mcpStdio = process.argv.includes('--mcp-stdio');
+if (mcpStdio) app.dock?.hide();
+const isPrimaryInstance =
+  !mcpStdio &&
+  claimSingleInstance(app, (argv) => {
+    showMainWindow();
+    const link = noteLinkFromArgv(argv);
+    if (link) noteLinks.open(link);
+  });
 
 // macOS delivers links through this event, even before the app is ready.
 app.on('open-url', (event, url) => {
@@ -801,6 +819,24 @@ function initializeCoreModules(): Configuration {
           getMainWebContents: () => mainWindow?.webContents ?? null,
           status: () => localApi!.status(),
           regenerate: () => localApi!.regenerate(),
+          claudeDesktop: async (action) => {
+            const file = claudeDesktopConfigPath(process.platform, {
+              home: app.getPath('home'),
+              appData: app.getPath('appData'),
+            });
+            const launch = mcpLaunchCommand({
+              packaged: app.isPackaged,
+              execPath: process.execPath,
+              appPath: app.getAppPath(),
+            });
+            if (action === 'connect') await connectClaudeDesktop(file, launch);
+            if (action === 'disconnect') await disconnectClaudeDesktop(file);
+            return {
+              connected: await isClaudeDesktopConnected(file),
+              path: file,
+              launch,
+            };
+          },
         });
         applyLocalApi(activeConfig);
         applySyncProxy(activeConfig);
@@ -966,7 +1002,43 @@ function initializeCoreModules(): Configuration {
   return configuration;
 }
 
+async function runMcpStdio() {
+  const userData = app.getPath('userData');
+  await runStdioBridge({
+    input: process.stdin,
+    output: process.stdout,
+    send: createHttpSender({
+      fetch,
+      // Read fresh for every message: the port or password may change while
+      // the client stays connected.
+      credentials: () => {
+        const settings = new Configuration(
+          new JsonConfigStorage(getConfigPath(userData)),
+        );
+        for (const definition of coreConfigDefinitions)
+          settings.register(definition);
+        const { localApiEnabled, localApiPort } = settings.get(
+          coreConfig.appearance,
+        );
+        const stored = settings.get(coreConfig.localApiSecret);
+        if (!localApiEnabled || !stored || !systemEncryption.isAvailable())
+          return null;
+        return {
+          port: localApiPort,
+          username: localApiUsername,
+          password: systemEncryption.decrypt(stored),
+        };
+      },
+    }),
+  });
+  app.exit(0);
+}
+
 app.whenReady().then(() => {
+  if (mcpStdio) {
+    void runMcpStdio();
+    return;
+  }
   if (!isPrimaryInstance) return;
   configureAppIcon();
   installSessionSecurity();

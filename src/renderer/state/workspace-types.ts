@@ -173,6 +173,7 @@ export interface WorkspaceActions {
   getLocalApiStatus: InkNoteApi['localApi']['status'];
   regenerateLocalApiPassword: InkNoteApi['localApi']['regenerate'];
   onLocalApiChanged: InkNoteApi['localApi']['onChange'];
+  claudeDesktop: InkNoteApi['localApi']['claudeDesktop'];
   reloadWindow: InkNoteApi['reloadWindow'];
   readonly transfer: InkNoteApi['transfer'];
   importImage(base64?: string): Promise<Result<ManagedImage | null>>;

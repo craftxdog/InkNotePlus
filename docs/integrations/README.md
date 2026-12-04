@@ -36,6 +36,16 @@ obligatoria para todas.
 
 ## Agentes de IA (MCP)
 
+**Claude Desktop:** pulsa **Conectar con Claude Desktop** en Integraciones y reinicia
+Claude. InkNote añade una entrada `inknote` a `claude_desktop_config.json` que lanza
+`InkNote --mcp-stdio`. Ese modo no abre ventanas: hace de puente entre stdin/stdout y
+el servidor local de la app abierta, y lee el puerto y la contraseña en cada mensaje.
+La configuración de Claude no guarda la contraseña y sigue funcionando si la cambias.
+Si InkNote está cerrado, el asistente recibe un mensaje que pide abrirlo.
+
+**Claude Code, Cursor, Windsurf y VS Code:** copia su configuración desde la misma
+pantalla. Usan el mismo puente, sin contraseña.
+
 InkNote ofrece un servidor MCP en `http://127.0.0.1:19840/mcp`. El botón **Copiar
 configuración MCP** de Preferencias genera la configuración para tu cliente.
 

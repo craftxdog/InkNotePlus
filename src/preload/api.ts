@@ -45,6 +45,10 @@ import {
 import {
   LOCAL_API_CHANNELS,
   localApiResultSchema,
+  claudeDesktopActionSchema,
+  claudeDesktopResultSchema,
+  type ClaudeDesktopAction,
+  type ClaudeDesktopResult,
   localApiStatusSchema,
   type LocalApiStatus,
 } from '../shared/local-api';
@@ -261,6 +265,7 @@ export interface InkNoteApi {
     status(): Promise<Result<LocalApiStatus>>;
     regenerate(): Promise<Result<LocalApiStatus>>;
     onChange(listener: (status: LocalApiStatus) => void): () => void;
+    claudeDesktop(action: ClaudeDesktopAction): Promise<ClaudeDesktopResult>;
   };
   keymap: {
     get(): Promise<Result<KeymapFile>>;
@@ -638,6 +643,25 @@ export function createInkNoteApi(
           z.undefined(),
           localApiResultSchema,
         ),
+      async claudeDesktop(action) {
+        const unavailable: ClaudeDesktopResult = {
+          ok: false,
+          error: { code: 'unavailable' },
+        };
+        const parsed = claudeDesktopActionSchema.safeParse(action);
+        if (!parsed.success) return unavailable;
+        try {
+          const result = claudeDesktopResultSchema.safeParse(
+            await ipcRenderer.invoke(
+              LOCAL_API_CHANNELS.claudeDesktop,
+              parsed.data,
+            ),
+          );
+          return result.success ? result.data : unavailable;
+        } catch {
+          return unavailable;
+        }
+      },
       onChange(listener) {
         const handler = (_event: unknown, value: unknown) => {
           const status = localApiStatusSchema.safeParse(value);

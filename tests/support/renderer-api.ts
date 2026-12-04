@@ -106,6 +106,10 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       status: async () => failure('unavailable'),
       regenerate: async () => failure('unavailable'),
       onChange: () => () => {},
+      claudeDesktop: async () => ({
+        ok: false,
+        error: { code: 'unavailable' },
+      }),
     },
     keymap: {
       get: async () => success({ path: '', entries: [], errors: [] }),

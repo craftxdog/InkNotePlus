@@ -302,6 +302,25 @@ export function SettingsDialog() {
                 <SettingGroup title="Comportamiento">
                   {toggle('lineNumbers', 'Mostrar números de línea')}
                   <label>
+                    Posición del selector de modo
+                    <select
+                      aria-label="Posición del selector de modo"
+                      value={preferences.editorModeSwitchPlacement}
+                      onChange={(event) =>
+                        void update({
+                          editorModeSwitchPlacement: event.target.value as
+                            | 'top'
+                            | 'side',
+                        })
+                      }
+                    >
+                      <option value="top">Arriba, en la barra superior</option>
+                      <option value="side">
+                        Lateral, en el borde derecho del panel visible
+                      </option>
+                    </select>
+                  </label>
+                  <label>
                     Modo de teclado
                     <select
                       value={preferences.keyboardMode}

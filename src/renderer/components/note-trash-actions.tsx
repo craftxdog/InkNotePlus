@@ -35,18 +35,20 @@ export function NoteTrashActions({ inTrash }: { inTrash: boolean }) {
 export function SelectedNotesPanel({
   onShowNotes,
 }: {
-  onShowNotes: () => void;
+  onShowNotes?: () => void;
 }) {
   const count = useWorkspace((state) => state.selectedNoteIds.length);
   const inTrash = useWorkspace((state) => state.navigation.type === 'trash');
   return (
     <main className="editor-layout" aria-label="Notas seleccionadas">
       <header className="editor-topbar window-drag-region">
-        <IconButton
-          icon={PanelLeft}
-          label="Mostrar lista de notas"
-          onClick={onShowNotes}
-        />
+        {onShowNotes && (
+          <IconButton
+            icon={PanelLeft}
+            label="Mostrar lista de notas"
+            onClick={onShowNotes}
+          />
+        )}
       </header>
       <div className="workspace-empty">
         <h2>{count} notas seleccionadas</h2>

@@ -1,5 +1,20 @@
 # Historial de versiones
 
+## Sin publicar
+
+### Añadido
+
+- Al enfocar «Añadir etiquetas» se listan tus etiquetas con su color. Se filtran
+  mientras escribes y puedes crear una nueva si no existe.
+- El selector Editor / Ambos / Vista previa puede ir arriba o como barra vertical
+  en el borde derecho (Preferencias › Edición).
+
+### Cambiado
+
+- El botón para mostrar la lista de notas ya no aparece en la barra del editor
+  cuando la lista está visible. Solo se muestra en ventanas estrechas, donde la
+  lista queda oculta.
+
 ## 1.7.0 — 2026-11-20
 
 ### Añadido

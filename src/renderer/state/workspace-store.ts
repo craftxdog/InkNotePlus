@@ -73,7 +73,10 @@ export function createWorkspaceStore(
   let stopKeymap: (() => void) | undefined;
   let stopSync: (() => void) | undefined;
   let pluginNoticeId = 0;
-  const pluginRunners = new Map<string, (command: string) => void>();
+  const pluginRunners = new Map<
+    string,
+    (command: string, target?: EventTarget | null) => boolean | void
+  >();
   let historyRequest = 0;
   let historyTarget: string | null = null;
 
@@ -355,11 +358,10 @@ export function createWorkspaceStore(
         pluginRunners.set(plugin, run);
         return () => pluginRunners.delete(plugin);
       },
-      runPluginCommand(name) {
+      runPluginCommand(name, target) {
         const command = get().pluginCommands.find((item) => item.name === name);
         const run = command && pluginRunners.get(command.plugin);
-        run?.(name);
-        return !!run;
+        return run ? run(name, target) !== false : false;
       },
       runAi: (request) => api.ai.run(request),
       cancelAi: (requestId) => api.ai.cancel(requestId),
@@ -373,6 +375,7 @@ export function createWorkspaceStore(
       getLocalApiStatus: () => api.localApi.status(),
       regenerateLocalApiPassword: () => api.localApi.regenerate(),
       onLocalApiChanged: (listener) => api.localApi.onChange(listener),
+      claudeDesktop: (action) => api.localApi.claudeDesktop(action),
       keymap: emptyKeymap,
       reloadWindow: api.reloadWindow,
       transfer: {

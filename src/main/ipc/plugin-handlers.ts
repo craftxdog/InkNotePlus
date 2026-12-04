@@ -2,7 +2,12 @@ import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron';
 import { dialog, shell } from 'electron';
 import type { ZodType } from 'zod';
 import { failure, success } from '../../shared/ipc';
-import { PLUGIN_CHANNELS, pluginNameSchema } from '../../shared/plugins';
+import {
+  PLUGIN_CHANNELS,
+  pluginBrowseInputSchema,
+  pluginNameSchema,
+} from '../../shared/plugins';
+import type { PluginRegistry } from '../plugins/plugin-registry';
 import { z } from '../../shared/validation';
 import type { createPluginStore } from '../plugins/plugin-store';
 import { isTrustedIpcEvent } from './note-handlers';
@@ -11,6 +16,11 @@ export function registerPluginHandlers(options: {
   ipc: Pick<IpcMain, 'handle' | 'removeHandler'>;
   getWindow: () => BrowserWindow | null;
   store: ReturnType<typeof createPluginStore>;
+  registry: Pick<PluginRegistry, 'browse' | 'package'>;
+  installDependencies: (
+    folder: string,
+    dependencies: Record<string, string>,
+  ) => Promise<unknown>;
 }) {
   const { store } = options;
   const channels: string[] = [];
@@ -55,6 +65,22 @@ export function registerPluginHandlers(options: {
   handle(PLUGIN_CHANNELS.load, pluginNameSchema, (name) =>
     name === 'init' ? store.loadInit() : store.load(name),
   );
+  handle(PLUGIN_CHANNELS.loadNative, pluginNameSchema, (name) =>
+    name === 'init' ? store.loadNativeInit() : store.loadNative(name),
+  );
+  handle(PLUGIN_CHANNELS.browse, pluginBrowseInputSchema, (input) =>
+    options.registry.browse(input),
+  );
+  // Downloads from Inkdrop's catalog, installs npm dependencies, no scripts.
+  handle(PLUGIN_CHANNELS.installFromCatalog, pluginNameSchema, async (name) => {
+    const { bytes, dependencies } = await options.registry.package(name);
+    return store.installArchive(
+      bytes,
+      name,
+      options.installDependencies,
+      dependencies,
+    );
+  });
   handle(PLUGIN_CHANNELS.openInit, z.undefined(), async () => {
     return !(await shell.openPath(store.ensureInit()));
   });

@@ -6,7 +6,10 @@ export const PLUGIN_CHANNELS = {
   install: 'plugins:install',
   remove: 'plugins:remove',
   load: 'plugins:load',
+  loadNative: 'plugins:load-native',
   openInit: 'plugins:open-init',
+  browse: 'plugins:browse',
+  installFromCatalog: 'plugins:install-from-catalog',
 } as const;
 
 export const pluginHostUrl = 'inknote-asset://plugin-host/index.html';
@@ -42,6 +45,17 @@ export const pluginBundleSchema = z
   })
   .strict();
 export type PluginBundle = z.output<typeof pluginBundleSchema>;
+// With plugins enabled the window has Node, so a plugin runs from its folder.
+export const pluginNativeBundleSchema = z
+  .object({
+    name: z.string().max(64),
+    root: z.string().max(4096),
+    main: z.string().max(300),
+    styles: z.array(z.string().max(1_000_000)).max(16),
+    keymap: z.array(pluginKeymapEntrySchema).max(200),
+  })
+  .strict();
+export type PluginNativeBundle = z.output<typeof pluginNativeBundleSchema>;
 export const pluginInstallResponseSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), name: z.string() }).strict(),
   z.object({ ok: z.literal(false), message: z.string().max(300) }).strict(),
@@ -60,4 +74,30 @@ export const pluginInstallResultSchema = result(
   pluginInstallResponseSchema.nullable(),
 );
 export const pluginLoadResultSchema = result(pluginBundleSchema.nullable());
+export const pluginNativeLoadResultSchema = result(
+  pluginNativeBundleSchema.nullable(),
+);
 export const pluginDoneResultSchema = result(z.boolean());
+
+export const pluginBrowseInputSchema = z
+  .object({
+    query: z.string().trim().max(100).default(''),
+    page: z.number().int().min(0).max(100).default(0),
+    sort: z.enum(['majority', 'recency', 'newness']).default('majority'),
+  })
+  .strict();
+export type PluginBrowseInput = z.input<typeof pluginBrowseInputSchema>;
+export const registryPluginSchema = z
+  .object({
+    name: pluginNameSchema,
+    version: z.string().max(64),
+    description: z.string().max(2000),
+    downloads: z.number().nonnegative(),
+    dependencies: z.number().int().nonnegative(),
+  })
+  .strict();
+export type RegistryPlugin = z.output<typeof registryPluginSchema>;
+export const pluginBrowseResultSchema = result(z.array(registryPluginSchema));
+export const pluginCatalogInstallResultSchema = result(
+  pluginInstallResponseSchema,
+);

@@ -3,17 +3,22 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { transform } from 'sucrase';
 import { keystrokeSchema } from '../../shared/keybindings';
+import { extractPackageArchive } from '../package-archive';
 import {
   pluginKeymapEntrySchema,
   pluginNameSchema,
   type PluginBundle,
+  type PluginNativeBundle,
   type PluginInfo,
   type PluginInstallResponse,
   type PluginKeymapEntry,
@@ -21,7 +26,14 @@ import {
 
 const maxFiles = 400;
 const maxBytes = 8 * 1024 * 1024;
-const codeFile = /\.(?:js|cjs|json)$/;
+// Catalog plugins come as archives that may bundle their own modules.
+const pluginArchiveLimits = {
+  maxEntries: 4000,
+  maxFileBytes: 20_000_000,
+  maxBytes: 60_000_000,
+};
+// Code, data and the styles Inkdrop loads from styles/*.css.
+const codeFile = /\.(?:js|cjs|mjs|json|css)$/;
 const initFile = 'init.js';
 const initTemplate = `// InkNote ejecuta este archivo al iniciar, sin acceso a Node ni a la red.
 // inkdrop.commands.add(document.body, {
@@ -104,6 +116,24 @@ const readManifest = (root: string) => {
   };
 };
 
+// Inkdrop loads a package's styles/*.css (LESS needs a compiler, so it is
+// skipped). Large or unreadable sheets are left out.
+function readStyles(root: string) {
+  const folder = path.join(root, 'styles');
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((file) => file.endsWith('.css'))
+    .sort()
+    .flatMap((file) => {
+      const item = path.join(folder, file);
+      const stat = lstatSync(item);
+      return stat.isFile() && stat.size <= 1_000_000
+        ? [readFileSync(item, 'utf8')]
+        : [];
+    })
+    .slice(0, 16);
+}
+
 export function createPluginStore(userData: string) {
   const directory = path.join(userData, 'plugins');
   const init = path.join(userData, initFile);
@@ -185,6 +215,65 @@ export function createPluginStore(userData: string) {
       }
       return { ok: true, name: manifest.name };
     },
+    // Installs a catalog archive: extract, check, install npm dependencies,
+    // and only then replace the installed copy, so a failure changes nothing.
+    async installArchive(
+      bytes: Uint8Array,
+      expectedName: string,
+      installDependencies: (
+        folder: string,
+        dependencies: Record<string, string>,
+      ) => Promise<unknown>,
+      dependencies: Record<string, string>,
+    ): Promise<PluginInstallResponse> {
+      const fail = (message: string) => ({ ok: false as const, message });
+      if (!valid(expectedName))
+        return fail('El nombre del plugin no es válido.');
+      mkdirSync(directory, { recursive: true });
+      const temporary = mkdtempSync(path.join(directory, '.install-'));
+      try {
+        const folder = path.join(temporary, 'package');
+        try {
+          await extractPackageArchive(bytes, folder, pluginArchiveLimits);
+        } catch {
+          return fail('El paquete del plugin no es válido.');
+        }
+        let manifest: ReturnType<typeof readManifest>;
+        try {
+          manifest = readManifest(folder);
+        } catch {
+          return fail('El paquete no contiene un package.json válido.');
+        }
+        if (manifest.name !== expectedName)
+          return fail('El paquete descargado no es el plugin pedido.');
+        if (
+          manifest.main.startsWith('..') ||
+          !existsSync(path.join(folder, manifest.main))
+        )
+          return fail('No se encontró el archivo principal del plugin.');
+        try {
+          compileModules(folder);
+        } catch {
+          return fail('No se pudo preparar el código del plugin.');
+        }
+        try {
+          await installDependencies(folder, dependencies);
+        } catch (error) {
+          return fail(
+            (error instanceof Error ? error.message : String(error)).slice(
+              0,
+              300,
+            ),
+          );
+        }
+        const target = path.join(directory, manifest.name);
+        rmSync(target, { recursive: true, force: true });
+        renameSync(folder, target);
+        return { ok: true, name: manifest.name };
+      } finally {
+        rmSync(temporary, { recursive: true, force: true });
+      }
+    },
     remove(name: string) {
       if (valid(name))
         rmSync(path.join(directory, name), { recursive: true, force: true });
@@ -203,6 +292,31 @@ export function createPluginStore(userData: string) {
       );
       return { name, main: manifest.main, files, keymap: readKeymap(root) };
     },
+    // Native plugins run from their folder with Node, so only the folder,
+    // styles and keymaps travel to the window; files are never read here.
+    loadNative(name: string): PluginNativeBundle | null {
+      if (!valid(name)) return null;
+      const root = path.join(directory, name);
+      if (!existsSync(path.join(root, 'package.json'))) return null;
+      const manifest = readManifest(root);
+      return {
+        name,
+        root,
+        main: manifest.main,
+        styles: readStyles(root),
+        keymap: readKeymap(root),
+      };
+    },
+    loadNativeInit(): PluginNativeBundle | null {
+      if (!existsSync(init)) return null;
+      return {
+        name: 'init',
+        root: userData,
+        main: initFile,
+        styles: [],
+        keymap: [],
+      };
+    },
     ensureInit() {
       if (!existsSync(init)) writeFileSync(init, initTemplate, { flag: 'wx' });
       return init;
@@ -217,4 +331,35 @@ export function createPluginStore(userData: string) {
       };
     },
   };
+}
+
+const babelDirective = /^\s*(?:\/\/[^\n]*\n\s*)*['"]use babel['"]/;
+const moduleSyntax =
+  /^\s*(?:import\s*[\w{*'"]|export\s+(?:\{|\*|default\b|const\b|let\b|var\b|class\b|function\b|async\b))/m;
+
+/**
+ * Inkdrop compiles a plugin's "use babel" files (ES modules and JSX) when it
+ * loads them. InkNote does it once, at install, so the plugin's own .js files
+ * (not its dependencies) run as CommonJS in the window.
+ */
+function compileModules(root: string, relative = '') {
+  for (const entry of readdirSync(path.join(root, relative), {
+    withFileTypes: true,
+  })) {
+    const child = path.join(relative, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules') compileModules(root, child);
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+    const file = path.join(root, child);
+    const code = readFileSync(file, 'utf8');
+    const babel = babelDirective.test(code);
+    if (!babel && !moduleSyntax.test(code)) continue;
+    const output = transform(code, {
+      filePath: file,
+      transforms: babel ? ['imports', 'jsx'] : ['imports'],
+    }).code;
+    writeFileSync(file, output);
+  }
 }

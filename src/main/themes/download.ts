@@ -1,13 +1,28 @@
 import { isIP } from 'node:net';
 
-export async function downloadThemeResource(
+export function downloadThemeResource(
   fetcher: typeof fetch,
   initial: string,
   maxBytes: number,
+) {
+  return downloadResource(fetcher, initial, maxBytes, [
+    'https://api.inkdrop.app',
+  ]);
+}
+
+/**
+ * Downloads a package resource that must start at one of `origins`. Redirects
+ * may only lead to public HTTPS hosts (package storage), and the size is
+ * bounded as it streams.
+ */
+export async function downloadResource(
+  fetcher: typeof fetch,
+  initial: string,
+  maxBytes: number,
+  origins: readonly string[],
 ): Promise<Uint8Array> {
   let url = new URL(initial);
-  if (url.origin !== 'https://api.inkdrop.app')
-    throw new Error('invalid_package');
+  if (!origins.includes(url.origin)) throw new Error('invalid_package');
   const signal = AbortSignal.timeout(20_000);
   for (let hop = 0; hop < 6; hop++) {
     if (

@@ -1,8 +1,19 @@
+import { ContextMenu, type ContextAction } from '../components/context-menu';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pluginHostUrl, type PluginBundle } from '../../shared/plugins';
 import type { InkNoteApi } from '../../preload/api';
 import { useWorkspace, useWorkspaceStore } from '../state/workspace-context';
 import { createPluginBroker } from './plugin-broker';
+import type { WorkspaceStoreApi } from '../state/workspace-store';
+import { editorRegistry } from './editor-registry';
+import { createInkdropHost, type InkdropHost } from './inkdrop-env';
+import { pluginMarkdown } from './markdown-renderer';
+import {
+  hostModules,
+  installHostModules,
+  nodeRequire,
+  startNativePlugin,
+} from './native-plugins';
 
 const activationTimeout = 15_000;
 
@@ -92,6 +103,91 @@ function PluginFrame({ name, api }: { name: string; api: InkNoteApi }) {
   );
 }
 
+// One Inkdrop environment per window, shared by every native plugin. It also
+// becomes the global `inkdrop` that Inkdrop plugins may use directly.
+let nativeHost: { store: WorkspaceStoreApi; host: InkdropHost } | null = null;
+function nativeHostFor(store: WorkspaceStoreApi, api: InkNoteApi) {
+  const require = nodeRequire();
+  if (!require) return null;
+  if (nativeHost?.store === store) return nativeHost.host;
+  const host = createInkdropHost({
+    store,
+    api,
+    editors: editorRegistry,
+    renderer: pluginMarkdown,
+    storage: (() => {
+      try {
+        return window.localStorage;
+      } catch {
+        return null;
+      }
+    })(),
+  });
+  installHostModules(require, hostModules(host));
+  (window as unknown as { inkdrop: unknown }).inkdrop = host.module();
+  nativeHost = { store, host };
+  return host;
+}
+
+function NativePlugin({
+  name,
+  api,
+  host,
+}: {
+  name: string;
+  api: InkNoteApi;
+  host: InkdropHost;
+}) {
+  const store = useWorkspaceStore();
+  useEffect(() => {
+    const require = nodeRequire();
+    if (!require) return;
+    const state = () => store.getState();
+    let active = true;
+    let running: { stop(): void } | null = null;
+    void (async () => {
+      const loaded = await api.plugins.loadNative(name);
+      if (!active) return;
+      if (!loaded.ok || !loaded.data) {
+        state().setPluginStatus(name, 'No se pudo leer el plugin.');
+        return;
+      }
+      state().setPluginKeymap(name, loaded.data.keymap);
+      try {
+        const started = await startNativePlugin(
+          loaded.data,
+          host,
+          require,
+          state().styleNonce,
+        );
+        if (!active) started.stop();
+        else {
+          running = started;
+          state().setPluginStatus(name, null);
+        }
+      } catch (error) {
+        if (active)
+          state().setPluginStatus(
+            name,
+            (error instanceof Error ? error.message : String(error)).slice(
+              0,
+              300,
+            ),
+          );
+      }
+    })();
+    return () => {
+      active = false;
+      try {
+        running?.stop();
+      } finally {
+        state().clearPlugin(name);
+      }
+    };
+  }, [api, host, name, store]);
+  return null;
+}
+
 export function PluginHost() {
   const enabled = useWorkspace((state) => state.preferences.enabledPlugins);
   const init = useWorkspace((state) => state.preferences.initScriptEnabled);
@@ -100,13 +196,56 @@ export function PluginHost() {
     () => [...new Set([...enabled, ...(init ? ['init'] : [])])],
     [enabled, init],
   );
+  const store = useWorkspaceStore();
+  // With Node in the window (plugins enabled at startup) plugins run natively,
+  // as in Inkdrop; otherwise they keep running in isolated frames.
+  const host = useMemo(() => nativeHostFor(store, api), [store, api]);
   return (
     <>
-      {names.map((name) => (
-        <PluginFrame key={name} name={name} api={api} />
-      ))}
+      {names.map((name) =>
+        host ? (
+          <NativePlugin key={name} name={name} api={api} host={host} />
+        ) : (
+          <PluginFrame key={name} name={name} api={api} />
+        ),
+      )}
+      {host && <PluginContextMenu host={host} />}
       <PluginNotices />
     </>
+  );
+}
+
+/** Context menu items that plugins add with `inkdrop.contextMenu.add`. */
+export function PluginContextMenu({
+  host,
+}: {
+  host: Pick<InkdropHost, 'contextMenuFor'>;
+}) {
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    actions: ContextAction[];
+  } | null>(null);
+  useEffect(() => {
+    const open = (event: MouseEvent) => {
+      // InkNote's own menus (notes, notebooks) keep their right-click.
+      if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      const actions = host.contextMenuFor(event.target, event);
+      if (!actions.length) return;
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY, actions });
+    };
+    document.addEventListener('contextmenu', open);
+    return () => document.removeEventListener('contextmenu', open);
+  }, [host]);
+  if (!menu) return null;
+  return (
+    <ContextMenu
+      x={menu.x}
+      y={menu.y}
+      actions={menu.actions}
+      onClose={() => setMenu(null)}
+    />
   );
 }
 

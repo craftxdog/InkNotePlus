@@ -79,6 +79,9 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       install: async () => success(null),
       remove: async () => success(true),
       load: async () => success(null),
+      loadNative: async () => success(null),
+      browse: async () => success([]),
+      installFromCatalog: async () => failure('unavailable'),
       openInit: async () => success(true),
     },
     sync: {
@@ -106,6 +109,10 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       status: async () => failure('unavailable'),
       regenerate: async () => failure('unavailable'),
       onChange: () => () => {},
+      claudeDesktop: async () => ({
+        ok: false,
+        error: { code: 'unavailable' },
+      }),
     },
     keymap: {
       get: async () => success({ path: '', entries: [], errors: [] }),

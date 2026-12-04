@@ -4,7 +4,10 @@ import {
 } from '../../shared/preferences';
 import type { Notebook } from '../../shared/library';
 import { useEffect, useState } from 'react';
-import type { LocalApiStatus } from '../../shared/local-api';
+import type {
+  ClaudeDesktopResult,
+  LocalApiStatus,
+} from '../../shared/local-api';
 import { copyText } from '../editor/clipboard';
 import { useWorkspace } from '../state/workspace-context';
 import { SettingGroup } from './settings-controls';
@@ -182,6 +185,7 @@ export function IntegrationSettings() {
           </div>
         </>
       )}
+      {status?.running && <McpClientsField />}
     </SettingGroup>
   );
 }
@@ -285,6 +289,125 @@ function LocalApiScopeField() {
             ? 'Las demás notas no existen para las aplicaciones: no aparecen en búsquedas ni se pueden leer o editar. Las notas nuevas se crean en este notebook.'
             : 'Las demás notas no existen para las aplicaciones: no aparecen en búsquedas ni se pueden leer o editar. Las notas nuevas reciben esta etiqueta, y no se puede quitar.'}
       </p>
+    </>
+  );
+}
+
+type Launch = { command: string; args: string[] };
+const quote = (value: string) => `"${value.replaceAll('"', '\\"')}"`;
+// Ready-to-paste setups for clients that start MCP servers as a command. The
+// command runs InkNote's own bridge, so none of them contains the password.
+export const mcpClientSetups = (launch: Launch) => ({
+  claudeCode: `claude mcp add --scope user inknote -- ${[
+    quote(launch.command),
+    ...launch.args,
+  ].join(' ')}`,
+  cursor: JSON.stringify({ mcpServers: { inknote: launch } }, null, 2),
+  vscode: JSON.stringify(
+    { servers: { inknote: { type: 'stdio', ...launch } } },
+    null,
+    2,
+  ),
+});
+
+function McpClientsField() {
+  const claudeDesktop = useWorkspace((state) => state.claudeDesktop);
+  const [state, setState] = useState<
+    Extract<ClaudeDesktopResult, { ok: true }>['data'] | null
+  >(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    error: boolean;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void claudeDesktop('status').then((result) => {
+      if (active && result.ok) setState(result.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [claudeDesktop]);
+  const run = async (action: 'connect' | 'disconnect') => {
+    setBusy(true);
+    const result = await claudeDesktop(action);
+    setBusy(false);
+    if (result.ok) {
+      setState(result.data);
+      setMessage({
+        text:
+          action === 'connect'
+            ? 'Reinicia Claude Desktop para que cargue InkNote. Después podrá buscar, leer, crear y editar notas mientras InkNote esté abierto.'
+            : 'InkNote ya no aparecerá en Claude Desktop cuando lo reinicies.',
+        error: false,
+      });
+    } else
+      setMessage({
+        text:
+          result.error.code === 'invalid_config'
+            ? `No se pudo leer la configuración de Claude Desktop${state ? ` (${state.path})` : ''}. Corrige el JSON o bórralo y vuelve a intentarlo; InkNote no lo sobrescribe.`
+            : 'No se pudo cambiar la configuración de Claude Desktop.',
+        error: true,
+      });
+  };
+  if (!state) return null;
+  const setups = mcpClientSetups(state.launch);
+  return (
+    <>
+      <h3 className="settings-subheading">Conectar con asistentes de IA</h3>
+      <div className="mcp-client-row">
+        <span>
+          <strong>Claude Desktop</strong>
+          <small>{state.connected ? 'Conectado' : 'No conectado'}</small>
+        </span>
+        <button
+          type="button"
+          className="button"
+          disabled={busy}
+          onClick={() => void run(state.connected ? 'disconnect' : 'connect')}
+        >
+          {state.connected
+            ? 'Desconectar Claude Desktop'
+            : 'Conectar con Claude Desktop'}
+        </button>
+      </div>
+      {message && (
+        <p
+          className="settings-description"
+          role={message.error ? 'alert' : 'status'}
+        >
+          {message.text}
+        </p>
+      )}
+      <p className="settings-description">
+        Para otros clientes, copia su configuración. Arrancan InkNote como
+        puente, sin guardar la contraseña, y aplican las notas accesibles que
+        elijas arriba.
+      </p>
+      <div className="settings-inline-actions">
+        <button
+          type="button"
+          className="button"
+          onClick={() => void copyText(setups.claudeCode)}
+        >
+          Copiar comando para Claude Code
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => void copyText(setups.cursor)}
+        >
+          Copiar configuración para Cursor y Windsurf
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => void copyText(setups.vscode)}
+        >
+          Copiar configuración para VS Code
+        </button>
+      </div>
     </>
   );
 }

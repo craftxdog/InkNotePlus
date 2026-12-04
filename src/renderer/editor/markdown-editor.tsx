@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { editorRegistry } from '../plugins/editor-registry';
 import {
   Annotation,
   Compartment,
@@ -135,6 +136,8 @@ export function MarkdownEditor({
           crosshairCursor(),
           keyboard.of([]),
           settings.of(editorSettings(initialSettings.current, floating)),
+          // Extensions that Inkdrop plugins add with editor:add-extension.
+          editorRegistry.extension(),
           EditorView.theme({
             '&': {
               height: '100%',
@@ -305,7 +308,9 @@ export function MarkdownEditor({
     });
     viewRef.current = view;
     callbacks.current.onView(view);
+    editorRegistry.loaded(view);
     return () => {
+      editorRegistry.unloaded(view);
       callbacks.current.onView(null);
       viewRef.current = null;
       view.destroy();

@@ -4,6 +4,13 @@ import {
   pluginInstallResultSchema,
   pluginListResultSchema,
   pluginLoadResultSchema,
+  pluginNativeLoadResultSchema,
+  type PluginNativeBundle,
+  pluginBrowseInputSchema,
+  pluginBrowseResultSchema,
+  pluginCatalogInstallResultSchema,
+  type PluginBrowseInput,
+  type RegistryPlugin,
   pluginNameSchema,
   type PluginBundle,
   type PluginInfo,
@@ -45,6 +52,10 @@ import {
 import {
   LOCAL_API_CHANNELS,
   localApiResultSchema,
+  claudeDesktopActionSchema,
+  claudeDesktopResultSchema,
+  type ClaudeDesktopAction,
+  type ClaudeDesktopResult,
   localApiStatusSchema,
   type LocalApiStatus,
 } from '../shared/local-api';
@@ -230,6 +241,9 @@ export interface InkNoteApi {
     install(): Promise<Result<PluginInstallResponse | null>>;
     remove(name: string): Promise<Result<boolean>>;
     load(name: string): Promise<Result<PluginBundle | null>>;
+    loadNative(name: string): Promise<Result<PluginNativeBundle | null>>;
+    browse(input: PluginBrowseInput): Promise<Result<RegistryPlugin[]>>;
+    installFromCatalog(name: string): Promise<Result<PluginInstallResponse>>;
     openInit(): Promise<Result<boolean>>;
   };
   sync: {
@@ -261,6 +275,7 @@ export interface InkNoteApi {
     status(): Promise<Result<LocalApiStatus>>;
     regenerate(): Promise<Result<LocalApiStatus>>;
     onChange(listener: (status: LocalApiStatus) => void): () => void;
+    claudeDesktop(action: ClaudeDesktopAction): Promise<ClaudeDesktopResult>;
   };
   keymap: {
     get(): Promise<Result<KeymapFile>>;
@@ -486,6 +501,30 @@ export function createInkNoteApi(
           pluginNameSchema,
           pluginLoadResultSchema,
         ),
+      loadNative: (name) =>
+        invoke(
+          ipcRenderer,
+          PLUGIN_CHANNELS.loadNative,
+          name,
+          pluginNameSchema,
+          pluginNativeLoadResultSchema,
+        ),
+      browse: (input) =>
+        invoke(
+          ipcRenderer,
+          PLUGIN_CHANNELS.browse,
+          input,
+          pluginBrowseInputSchema,
+          pluginBrowseResultSchema,
+        ),
+      installFromCatalog: (name) =>
+        invoke(
+          ipcRenderer,
+          PLUGIN_CHANNELS.installFromCatalog,
+          name,
+          pluginNameSchema,
+          pluginCatalogInstallResultSchema,
+        ),
       openInit: () =>
         invoke(
           ipcRenderer,
@@ -638,6 +677,25 @@ export function createInkNoteApi(
           z.undefined(),
           localApiResultSchema,
         ),
+      async claudeDesktop(action) {
+        const unavailable: ClaudeDesktopResult = {
+          ok: false,
+          error: { code: 'unavailable' },
+        };
+        const parsed = claudeDesktopActionSchema.safeParse(action);
+        if (!parsed.success) return unavailable;
+        try {
+          const result = claudeDesktopResultSchema.safeParse(
+            await ipcRenderer.invoke(
+              LOCAL_API_CHANNELS.claudeDesktop,
+              parsed.data,
+            ),
+          );
+          return result.success ? result.data : unavailable;
+        } catch {
+          return unavailable;
+        }
+      },
       onChange(listener) {
         const handler = (_event: unknown, value: unknown) => {
           const status = localApiStatusSchema.safeParse(value);

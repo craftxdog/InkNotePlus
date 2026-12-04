@@ -9,7 +9,10 @@ import {
 } from 'node:fs/promises';
 import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
-import { extract, list, type Unpack } from 'tar';
+import { extract, list } from 'tar';
+
+const maxFileBytes = 5_000_000;
+const maxArchiveBytes = 30_000_000;
 import { importThemeFolder, validateThemeCss } from './theme-files';
 import { themePackageSchema, type InstalledTheme } from '../../shared/themes';
 
@@ -53,47 +56,45 @@ export class ThemeService {
       const folder = path.join(temporary, 'package');
       await mkdir(folder);
       await writeFile(archive, bytes);
-      // npm-style archives wrap files in one folder (`package/`); Inkdrop 6
-      // packages and some source archives keep package.json at the root.
-      let flat = false;
+      // Inspect the whole archive before writing anything. npm-style
+      // archives wrap files in one folder (`package/`); Inkdrop 6 packages and
+      // some source archives keep package.json at the root.
+      let flat = false,
+        entries = 0,
+        size = 0,
+        unsafe = false;
       await list({
         file: archive,
         onReadEntry(entry) {
-          if (entry.path.replace(/^\.\//, '') === 'package.json') flat = true;
+          const name = entry.path;
+          if (name.replace(/^\.\//, '') === 'package.json') flat = true;
+          // Packages may ship large README screenshots. Themes only use small
+          // assets, so a large file is skipped below and not counted here.
+          const large = entry.type === 'File' && entry.size > maxFileBytes;
+          if (
+            ++entries > 1024 ||
+            (!large && (size += entry.size) > maxArchiveBytes) ||
+            name.split('/').some((part) => part === '..') ||
+            name.startsWith('/') ||
+            name.includes('\\') ||
+            (entry.type !== 'File' && entry.type !== 'Directory')
+          )
+            unsafe = true;
         },
       });
-      let entries = 0,
-        size = 0;
+      if (unsafe) throw new Error('invalid_package');
       await extract({
         file: archive,
         cwd: folder,
         strip: flat ? 0 : 1,
         strict: true,
         preservePaths: false,
-        filter(this: Unpack, name, entry) {
-          // Packages may ship large screenshots for their README. Themes only
-          // use small assets, so a large file is skipped, not extracted; a
-          // skipped stylesheet still fails the install as missing.
-          if (entry.size > 5_000_000) return false;
-          if (
-            ++entries > 1024 ||
-            (size += entry.size) > 30_000_000 ||
-            name.split('/').some((part) => part === '..') ||
-            name.startsWith('/') ||
-            name.includes('\\')
-          ) {
-            this.abort(new Error('invalid_package'));
-            return false;
-          }
-          if (
-            !('type' in entry) ||
-            (entry.type !== 'File' && entry.type !== 'Directory')
-          ) {
-            this.abort(new Error('invalid_package'));
-            return false;
-          }
-          return true;
-        },
+        // Second line of defence: only plain files and folders, none large.
+        // A skipped stylesheet still fails the install as missing.
+        filter: (_name, entry) =>
+          'type' in entry &&
+          (entry.type === 'Directory' ||
+            (entry.type === 'File' && entry.size <= maxFileBytes)),
       });
       const raw = JSON.parse(
         await readFile(path.join(folder, 'package.json'), 'utf8'),

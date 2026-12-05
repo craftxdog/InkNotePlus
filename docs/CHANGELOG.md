@@ -1,5 +1,32 @@
 # Historial de versiones
 
+## 1.9.0 — 2026-12-05
+
+### Añadido
+
+- Tablas como Inkdrop: Tab y Enter crean columnas y filas y saltan entre
+  celdas; la tabla se realinea sola.
+- Barra flotante de tabla sobre el cursor: formatear, alinear e insertar o
+  quitar filas y columnas. Las filas de tabla ya no se parten.
+- Botón para copiar los bloques de código, en el editor y en la vista previa.
+- Iconos Lucide y fuente de Inkdrop v6, botón Detail más limpio e **Inbox** (antes
+  «Sin notebook») con su propio Detail.
+- Barra de formato con resaltado (`<mark>`, Cmd+Shift+H), bloque de código y
+  alerta.
+- «Conectar con GitHub» en Preferencias › Integraciones, con OAuth: sin pegar
+  tokens.
+- Integraciones de IA como Inkdrop: proveedor Automático, proveedores
+  compatibles con OpenAI, una clave por proveedor (o `<PROVEEDOR>_API_KEY`),
+  registro `ai.log` sin el texto de las notas, acciones nuevas del asistente
+  y sugerencias manuales, automáticas o desactivadas.
+
+### Corregido
+
+- Los errores del proveedor de IA se explican: clave de Anthropic sin workspace
+  y cuenta sin saldo, en vez de «No se pudo contactar con el proveedor».
+- Si guardar la clave de IA falla, se avisa y la clave no se pierde; Enter
+  también la guarda.
+
 ## 1.8.0 — 2026-12-05
 
 ### Añadido

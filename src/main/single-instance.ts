@@ -12,8 +12,10 @@ type InstanceApp = Pick<App, 'requestSingleInstanceLock' | 'quit'> & {
 export function claimSingleInstance(
   app: InstanceApp,
   onSecondInstance: (argv: readonly string[]) => void,
+  onLocked?: () => void,
 ) {
   if (!app.requestSingleInstanceLock()) {
+    onLocked?.();
     app.quit();
     return false;
   }

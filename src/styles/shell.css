@@ -288,18 +288,25 @@
   .notebook-disclosure[aria-expanded='false'] svg {
     transform: rotate(-90deg);
   }
-  /* Inkdrop's "Detail ›" pill: a hairline grey outline, small muted text. */
+  /* Inkdrop's "Detail ›" pill: a hairline grey outline, small muted text.
+     It floats over the count at the end of the row, as in Inkdrop v6, so the
+     name keeps all the room up to the pill instead of sharing it in the flow. */
   .notebook-detail {
+    position: absolute;
+    inset-inline-end: var(--10px);
+    inset-block-start: 50%;
+    translate: 0 -50%;
     display: none;
-    align-items: center;
-    gap: 1px;
-    flex: none;
-    block-size: 20px;
-    margin-inline-start: 8px;
     visibility: hidden;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    box-sizing: border-box;
+    inline-size: 58px;
+    block-size: 20px;
     border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
     border-radius: 999px;
-    padding: 0 4px 0 8px;
+    padding: 0 2px 0 6px;
     background: transparent;
     font-family: var(--page-font);
     font-size: 12px;
@@ -314,12 +321,6 @@
   .inbox-row {
     position: relative;
   }
-  .inbox-row .notebook-detail {
-    position: absolute;
-    inset-inline-end: var(--16px);
-    inset-block-start: 50%;
-    translate: 0 -50%;
-  }
   .notebook-row:hover .notebook-detail,
   .notebook-row:has(:focus-visible) .notebook-detail,
   .inbox-row:hover .notebook-detail,
@@ -331,7 +332,18 @@
   .notebook-row:has(:focus-visible) .navigation-count,
   .inbox-row:hover .navigation-count,
   .inbox-row:has(:focus-visible) .navigation-count {
+    display: none;
     visibility: hidden;
+  }
+  /* Only the pill's own width is taken from the name: the pill ends 10px from
+     the edge and the name stops 4px before it. */
+  .notebook-row:hover .notebook-select,
+  .notebook-row:has(:focus-visible) .notebook-select {
+    padding-inline-end: calc(58px + var(--10px) + var(--4px) - var(--16px));
+  }
+  .inbox-row:hover > .navigation-item,
+  .inbox-row:has(:focus-visible) > .navigation-item {
+    padding-inline-end: calc(58px + var(--10px) + var(--4px));
   }
   .notebook-breadcrumbs {
     padding: 4px 8px 10px;
@@ -376,6 +388,7 @@
       display: flex;
       visibility: visible;
       font-size: 0;
+      inline-size: auto;
     }
   }
   .sidebar-section {

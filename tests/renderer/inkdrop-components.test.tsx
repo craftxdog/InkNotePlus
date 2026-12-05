@@ -73,3 +73,25 @@ it('focuses a Modal with autofocus and draws icon buttons with a tooltip', () =>
   fireEvent.click(button);
   expect(close).toHaveBeenCalled();
 });
+
+it('closes a Modal with Escape after focus left it, as Inkdrop does', () => {
+  const close = vi.fn();
+  render(
+    <>
+      <input aria-label="fuera" />
+      <Modal visible onEscKeyDown={close}>
+        <p>diagrama</p>
+      </Modal>
+    </>,
+  );
+  screen.getByLabelText('fuera').focus();
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('leaves Escape alone when the Modal is hidden', () => {
+  const close = vi.fn();
+  render(<Modal visible={false} onEscKeyDown={close} />);
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(close).not.toHaveBeenCalled();
+});

@@ -32,6 +32,8 @@
     "test:desktop:qa": "node scripts/smoke-qa.mjs",
     "test:desktop:audit": "node scripts/smoke-system-audit.mjs",
     "test:desktop:package": "node scripts/smoke-electron.mjs --packaged",
+    "test:desktop:alignment": "node scripts/smoke-scroll-alignment.mjs",
+    "test:desktop:plugins": "node scripts/smoke-plugins.mjs",
     "build:math-styles": "node scripts/build-math-styles.mjs && oxfmt --write src/renderer/vendor/inkdrop-math/styles/katex.css",
     "verify": "pnpm run lint && pnpm run typecheck && pnpm run test",
     "build": "electron-forge package",

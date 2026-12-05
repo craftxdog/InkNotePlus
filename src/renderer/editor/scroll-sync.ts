@@ -14,7 +14,7 @@ export interface ScrollAnchor {
   editor: number;
   preview: number;
 }
-type Pane = 'editor' | 'preview';
+export type Pane = 'editor' | 'preview';
 export function mapScroll(
   anchors: readonly ScrollAnchor[],
   position: number,
@@ -39,6 +39,35 @@ export function mapScroll(
         (right[to] - left[to])
       : 0)
   );
+}
+
+// Maps a position between two measured letters through the block edges that
+// lie strictly between them. Edges that share a letter's row (the end of a
+// list item above the next item's text) never override the letter itself, and
+// past either letter the offset within its row is kept.
+export function blendAnchors(
+  before: ScrollAnchor,
+  after: ScrollAnchor,
+  edges: readonly ScrollAnchor[],
+  position: number,
+  from: Pane,
+): number {
+  const to = from === 'editor' ? 'preview' : 'editor';
+  if (position >= after[from]) return after[to] + (position - after[from]);
+  if (position <= before[from]) return before[to] - (before[from] - position);
+  const points = [before];
+  for (const point of edges) {
+    const last = points[points.length - 1];
+    if (
+      point.editor > last.editor &&
+      point.editor < after.editor &&
+      point.preview > last.preview &&
+      point.preview < after.preview
+    )
+      points.push(point);
+  }
+  points.push(after);
+  return mapScroll(points, position, from);
 }
 
 // Reading row inside a pane: 35% down, sliding to the top edge at the start
@@ -151,26 +180,12 @@ export function createScrollSync(
   }
   // Interpolates between two measured letters, through the block edges between
   // them, keeping the map monotonic in both panes.
-  function blend(
+  const blend = (
     before: ScrollAnchor,
     after: ScrollAnchor,
     position: number,
     from: Pane,
-  ) {
-    const points = [before];
-    for (const point of [...anchors, after]) {
-      const last = points[points.length - 1];
-      if (
-        point.editor > last.editor &&
-        point.editor <= after.editor &&
-        point.preview > last.preview &&
-        point.preview <= after.preview
-      )
-        points.push({ editor: point.editor, preview: point.preview });
-    }
-    if (points.length === 1) points.push(after);
-    return mapScroll(points, position, from);
-  }
+  ) => blendAnchors(before, after, anchors, position, from);
   // Without a letter on one side, blend from the start or toward the end of
   // both panes, so a leading or trailing diagram does not cause a jump.
   function edges(

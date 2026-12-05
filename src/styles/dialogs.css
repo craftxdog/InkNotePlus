@@ -326,39 +326,190 @@
   }
   .preferences-dialog {
     background: var(--preferences-view-background);
-    inline-size: min(900px, calc(100vw - 32px));
-    block-size: min(720px, calc(100vh - 48px));
+    inline-size: min(1040px, calc(100vw - 32px));
+    block-size: min(780px, calc(100vh - 40px));
     overflow: hidden;
   }
   .preferences-body {
     display: grid;
-    grid-template-columns: 176px minmax(0, 1fr);
+    grid-template-columns: 216px minmax(0, 1fr);
     block-size: calc(100% - 55px);
     min-block-size: 0;
   }
+  /* Inkdrop's sidebar: label, then the icon at the right edge. */
   .preferences-navigation {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 16px 8px;
+    gap: 2px;
+    padding: 12px 0;
+    overflow: auto;
     border-inline-end: 1px solid var(--border-color);
     background: var(--preferences-sidebar-background);
   }
   .preferences-navigation button {
+    position: relative;
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
     border: 0;
-    border-radius: 5px;
+    border-radius: 0;
     background: transparent;
     text-align: start;
-    padding: 10px 12px;
+    padding: 9px 20px;
     color: var(--muted-text-color);
     font-size: var(--small);
   }
+  .preferences-navigation button[data-level='2'] {
+    padding-inline-start: 36px;
+  }
+  .preferences-navigation button svg {
+    flex: none;
+    opacity: 0.8;
+  }
+  .preferences-navigation button:hover {
+    color: var(--text-color);
+  }
   .preferences-navigation button[aria-selected='true'] {
     background: var(--preferences-sidebar-item-active-background);
-    color: var(--selected-text-color);
+    color: var(--selected-text-color, var(--text-color));
+  }
+  .preferences-navigation button[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: 3px;
+    background: var(--primary-color);
+  }
+  /* The help box at the top of a section. */
+  .preferences-intro {
+    margin: 0;
+    padding: 12px 16px;
+    font-size: var(--small);
+    line-height: 1.5;
+    color: var(--muted-text-color);
+    background: var(--message-background);
+    border-radius: 6px;
+    box-shadow: var(--message-box-shadow);
+  }
+  .preferences-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-block-start: 8px;
+  }
+  .preferences-list-header h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1.05em;
+    font-weight: var(--font-weights-semibold);
+    color: var(--color-amber-400, var(--primary-color));
+  }
+  .preferences-list-header .settings-search {
+    inline-size: min(260px, 45%);
+  }
+  .preferences-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .preferences-card {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--message-background);
+    overflow: hidden;
+  }
+  .preferences-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px;
+  }
+  .preferences-card-body header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .preferences-card-body strong {
+    font-size: 1.05em;
+    font-weight: var(--font-weights-medium, 500);
+  }
+  .preferences-card-body p {
+    margin: 0;
+    font-size: var(--small);
+    color: var(--muted-text-color);
+  }
+  .preferences-card-version {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--small);
+    color: var(--muted-text-color);
+  }
+  .preferences-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 8px 16px;
+    border-block-start: 1px solid var(--border-color);
+  }
+  ul.preferences-cards {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .preferences-card-actions small {
+    margin-inline-end: auto;
+    font-size: var(--tiny);
+    color: var(--muted-text-color);
+  }
+  .preferences-card-actions .ui.button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .preferences-card-delete {
+    color: var(--color-red-500, #e5484d);
+  }
+  /* A switch, like Inkdrop's toggle checkbox. */
+  .settings-content .preferences-switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    inline-size: 36px;
+    block-size: 20px;
+    margin: 0;
+    border-radius: 10px;
+    background: var(--border-color);
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  .settings-content .preferences-switch::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    inline-size: 16px;
+    block-size: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    transition: transform 0.15s;
+  }
+  .settings-content .preferences-switch:checked {
+    background: var(--primary-color);
+  }
+  .settings-content .preferences-switch:checked::before {
+    transform: translateX(16px);
+  }
+  .settings-content .preferences-switch:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
   .preferences-panel {
     min-inline-size: 0;
@@ -571,7 +722,8 @@
       border-inline-end: 0;
       border-block-end: 1px solid var(--border-color);
     }
-    .preferences-navigation button {
+    .preferences-navigation button,
+    .preferences-navigation button[data-level='2'] {
       flex: none;
       gap: 6px;
       padding: 8px;
@@ -797,4 +949,32 @@
 
 .mcp-client-row small {
   color: var(--muted-text-color);
+}
+
+@layer theme.ui.components {
+  /* Recovery screen shown when the app crashes (app-error-boundary.tsx). */
+  .app-crash {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-inline-size: 560px;
+    margin: 18vh auto 0;
+    padding: 0 24px;
+    color: var(--text-color);
+  }
+  .app-crash h1 {
+    font-size: 1.4em;
+  }
+  .app-crash-message {
+    padding: 8px 12px;
+    overflow: auto;
+    font-size: 0.85em;
+    color: var(--muted-text-color);
+    background: var(--input-background);
+    border-radius: 6px;
+  }
+  .app-crash-actions {
+    display: flex;
+    gap: 8px;
+  }
 }

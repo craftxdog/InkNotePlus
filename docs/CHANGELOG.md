@@ -21,8 +21,22 @@
   narrow-tag, mermaid y transparency.
 - El catálogo solo muestra plugins compatibles con Inkdrop 6; los de Inkdrop 5
   explican por qué no se pueden instalar.
+- Preferencias con el estilo de Inkdrop: barra lateral con el icono a la
+  derecha, Plugins › Instalar como subsección, avisos de ayuda y plugins en
+  tarjetas con interruptor, filtro y botón de eliminar.
+- Si la ventana falla al dibujarse, por ejemplo por un plugin, aparece una
+  pantalla para recargar o desactivar los plugins en vez de una ventana vacía.
+- Pruebas de escritorio nuevas: alineación de editor y vista previa
+  (`test:desktop:alignment`, incluida en la batería QA) y plugins reales del
+  catálogo (`test:desktop:plugins`, necesita red).
 
 ### Corregido
+
+- La vista previa se desfasaba una línea (unos 23 px) al desplazar el editor
+  por listas anidadas: el borde del elemento anterior ganaba a la letra de la
+  fila de lectura.
+- La pantalla completa de mermaid dejaba un margen de 16 px arriba y abajo; ahora
+  ocupa toda la ventana.
 
 - Un plugin que falla al dibujar un bloque del preview ya no deja la ventana en
   blanco: solo ese bloque muestra un aviso.

@@ -7,6 +7,8 @@ import { installShortcuts } from './shortcuts';
 import { UiRegistry } from './extensions/ui-registry';
 import { UiProvider } from './extensions/ui-slots';
 import { ChooseTemplateAction } from './components/choose-template-action';
+import { AppErrorBoundary } from './components/app-error-boundary';
+import { useStore } from 'zustand';
 
 export function App({ store }: { store: WorkspaceStoreApi }) {
   const [ui] = useState(() => {
@@ -23,6 +25,10 @@ export function App({ store }: { store: WorkspaceStoreApi }) {
     );
     return registry;
   });
+  const pluginsEnabled = useStore(
+    store,
+    (state) => state.preferences.enabledPlugins.length > 0,
+  );
   useEffect(() => {
     const blur = () => {
       if (document.activeElement instanceof HTMLElement)
@@ -44,7 +50,15 @@ export function App({ store }: { store: WorkspaceStoreApi }) {
     <WorkspaceProvider store={store}>
       <UiProvider registry={ui}>
         <ThemeStyles />
-        <AppShell />
+        <AppErrorBoundary
+          pluginsEnabled={pluginsEnabled}
+          onReload={() => location.reload()}
+          onDisablePlugins={() =>
+            void store.getState().updatePreferences({ enabledPlugins: [] })
+          }
+        >
+          <AppShell />
+        </AppErrorBoundary>
       </UiProvider>
     </WorkspaceProvider>
   );

@@ -3,7 +3,7 @@
 cask "inknote" do
   arch arm: "arm64", intel: "x64"
 
-  version "1.9.0"
+  version "1.10.0"
   sha256 arm:   "REEMPLAZAR_CON_SHA256_ARM64",
          intel: "REEMPLAZAR_CON_SHA256_X64"
 

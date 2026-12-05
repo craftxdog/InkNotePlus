@@ -1,5 +1,30 @@
 # Historial de versiones
 
+## 1.10.0 — 2026-12-05
+
+### Añadido
+
+- Logos de lenguaje en los bloques de código (unos 50 lenguajes, de Simple
+  Icons).
+- Pestañas de categorías en el selector de iconos de notebook.
+- Orden de la lista de notas visible bajo el buscador.
+- Búsqueda aproximada en los menús de notebooks y etiquetas, como Telescope.
+- Títulos de enlaces de GitHub desde su API, también en repositorios privados
+  con GitHub conectado.
+- Tooltips propios en toda la app, plugins incluidos.
+- «Consultar» (Look Up) en el clic derecho sobre texto seleccionado, en macOS.
+- Nueva nota en una ventana aparte con Cmd+Shift+N, en el notebook que estás
+  viendo. «Abrir nota en una ventana» se queda sin atajo, como en Inkdrop v6.
+
+### Corregido
+
+- El botón Detail ya no tapa el nombre del notebook: flota en el lugar del
+  contador, como en Inkdrop v6.
+- Mermaid a pantalla completa (plugin): se puede ampliar, arrastrar y cerrar
+  con ✕ o Escape; antes los clics iban a la app de debajo.
+- `pnpm start` avisa cuando otro InkNote con el mismo perfil está abierto, en
+  vez de cerrarse sin decir nada.
+
 ## 1.9.0 — 2026-12-05
 
 ### Añadido

@@ -8,6 +8,7 @@ import { UiRegistry } from './extensions/ui-registry';
 import { UiProvider } from './extensions/ui-slots';
 import { ChooseTemplateAction } from './components/choose-template-action';
 import { AppErrorBoundary } from './components/app-error-boundary';
+import { TooltipLayer } from './components/tooltip-layer';
 import { useStore } from 'zustand';
 
 export function App({ store }: { store: WorkspaceStoreApi }) {
@@ -50,6 +51,7 @@ export function App({ store }: { store: WorkspaceStoreApi }) {
     <WorkspaceProvider store={store}>
       <UiProvider registry={ui}>
         <ThemeStyles />
+        <TooltipLayer />
         <AppErrorBoundary
           pluginsEnabled={pluginsEnabled}
           onReload={() => location.reload()}

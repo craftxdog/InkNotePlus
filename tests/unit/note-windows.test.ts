@@ -31,7 +31,7 @@ describe('note windows', () => {
   it('opens a window for a note', () => {
     const { notes, create } = setup();
     notes.open(id);
-    expect(create).toHaveBeenCalledWith(id);
+    expect(create).toHaveBeenCalledWith(id, null);
   });
 
   it('focuses the window a note already has', () => {

@@ -62,3 +62,29 @@
     white-space: nowrap;
   }
 }
+
+/* Inkdrop v6 style tooltip, replacing the system one. */
+.app-tooltip {
+  position: fixed;
+  z-index: 2147483000;
+  max-inline-size: 280px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgb(30 32 38 / 94%);
+  color: hsl(0 0% 100%);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  white-space: pre-line;
+  transform: translateX(-50%);
+  box-shadow: 0 2px 8px hsl(0 0% 0% / 20%);
+  animation: app-tooltip-in 80ms ease-out;
+}
+.app-tooltip[data-placement='top'] {
+  transform: translate(-50%, -100%);
+}
+@keyframes app-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}

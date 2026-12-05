@@ -238,6 +238,32 @@
   .notebook-icon-action:hover {
     background: var(--input-highlight-background);
   }
+  .notebook-icon-categories {
+    display: flex;
+    gap: var(--4px);
+    overflow-x: auto;
+    padding-block-end: var(--4px);
+    scrollbar-width: thin;
+  }
+  .notebook-icon-categories [role='tab'] {
+    flex: none;
+    padding: 2px var(--8px);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted-text-color);
+    font-size: var(--small);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .notebook-icon-categories [role='tab']:hover {
+    color: var(--text-color);
+  }
+  .notebook-icon-categories [role='tab'][aria-selected='true'] {
+    color: var(--text-color);
+    border-color: var(--border-color);
+    background: var(--input-highlight-background);
+  }
   .notebook-icon-picker {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -491,6 +517,25 @@
     align-items: center;
     gap: var(--4px);
     padding: 0 var(--12px) var(--10px);
+  }
+  .note-list-sortbar {
+    display: flex;
+    padding: 0 var(--12px) var(--6px);
+    margin-block-start: calc(var(--4px) * -1);
+  }
+  .note-list-sortbar .sort-menu > summary {
+    inline-size: auto;
+    block-size: 22px;
+    gap: var(--4px);
+    padding-inline: var(--6px);
+    font-size: var(--small);
+  }
+  .note-list-sortbar .sort-menu > summary:hover {
+    color: var(--text-color);
+    background: var(--input-highlight-background);
+  }
+  .note-list-sortbar .popover {
+    inset-inline: 0 auto;
   }
   .note-tag-filter {
     display: flex;

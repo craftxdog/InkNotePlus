@@ -1,3 +1,4 @@
+import { fuzzyScore } from '../fuzzy';
 import type { Notebook } from '../../shared/library';
 
 export interface NotebookEntry {
@@ -100,16 +101,7 @@ export function notebookStepTarget(
 }
 
 export function matchesNotebook(text: string, query: string): boolean {
-  const normalize = (value: string) =>
-    value
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLocaleLowerCase();
-  const path = normalize(text);
-  return normalize(query)
-    .trim()
-    .split(/\s+/u)
-    .every((term) => path.includes(term));
+  return Number.isFinite(fuzzyScore(text, query));
 }
 
 export function filterNotebookTree(entries: NotebookEntry[], query: string) {

@@ -16,15 +16,22 @@ const params = (overrides: Partial<ContextMenuParams> = {}) =>
 function build(
   overrides: Partial<ContextMenuParams> = {},
   developmentMode = false,
+  platform: NodeJS.Platform = 'linux',
 ) {
   const actions = {
     replaceMisspelling: vi.fn(),
     addToDictionary: vi.fn(),
     inspect: vi.fn(),
+    lookUp: vi.fn(),
   };
   return {
     actions,
-    template: contextMenuTemplate(params(overrides), actions, developmentMode),
+    template: contextMenuTemplate(
+      params(overrides),
+      actions,
+      developmentMode,
+      platform,
+    ),
   };
 }
 const labels = (template: MenuItemConstructorOptions[]) =>
@@ -107,5 +114,19 @@ describe('context menu', () => {
     click(template.at(-1)!);
     expect(actions.inspect).toHaveBeenCalledWith(10, 20);
     expect(labels(build({}, true).template)).toEqual(['Inspeccionar elemento']);
+  });
+
+  it('looks up the selected text in the macOS dictionary, like Inkdrop v6', () => {
+    const { template, actions } = build(
+      { selectionText: '  serendipia  ' },
+      false,
+      'darwin',
+    );
+    expect(labels(template)).toEqual(['Consultar «serendipia»', '—', 'Copiar']);
+    click(template[0]!);
+    expect(actions.lookUp).toHaveBeenCalled();
+    const long = build({ selectionText: 'a'.repeat(40) }, false, 'darwin');
+    expect(long.template[0]!.label).toBe(`Consultar «${'a'.repeat(24)}…»`);
+    expect(labels(build({ selectionText: 'x' }).template)).toEqual(['Copiar']);
   });
 });

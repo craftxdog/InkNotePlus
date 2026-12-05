@@ -51,7 +51,7 @@ describe('code block actions', () => {
   });
   it('labels the language with an icon of its family', async () => {
     const { container } = mount(
-      '```bash\nls\n```\n\n```json\n{}\n```\n\n```zzz\nx\n```\n',
+      '```powershell\nls\n```\n\n```csv\na\n```\n\n```zzz\nx\n```\n',
     );
     await screen.findAllByRole('button', { name: 'Copiar código' });
     const icons = [
@@ -64,7 +64,23 @@ describe('code block actions', () => {
     ]);
     expect(
       container.querySelector('.codeblock-actions')?.textContent,
-    ).toContain('bash');
+    ).toContain('powershell');
+  });
+  it('shows each language logo, like Inkdrop, and falls back to its family', async () => {
+    const { container } = mount(
+      '```python\nx\n```\n\n```ts\nx\n```\n\n```rs\nx\n```\n\n```powershell\nls\n```\n',
+    );
+    await screen.findAllByRole('button', { name: 'Copiar código' });
+    const badges = [
+      ...container.querySelectorAll('.codeblock-actions .codeblock-badge'),
+    ];
+    expect(
+      badges.map((badge) => badge.getAttribute('data-language-logo')),
+    ).toEqual(['python', 'typescript', 'rust', null]);
+    const logo = badges[0].querySelector('svg');
+    expect(logo?.getAttribute('aria-hidden')).toBe('true');
+    expect(logo?.querySelector('path')?.getAttribute('d')).toBeTruthy();
+    expect(badges[3].getAttribute('data-code-icon')).toBe('terminal');
   });
   it('numbers every block when the preference is on, keeping explicit starts', async () => {
     const { store, container } = mount(

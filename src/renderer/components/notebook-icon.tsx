@@ -90,6 +90,55 @@ export function NotebookIcon({
     </Suspense>
   );
 }
+const featuredCategory = 'featured';
+const categoryLabels: Readonly<Record<string, string>> = {
+  accessibility: 'Accesibilidad',
+  account: 'Cuenta',
+  ai: 'IA',
+  animals: 'Animales',
+  arrows: 'Flechas',
+  buildings: 'Edificios',
+  charts: 'Gráficos',
+  communication: 'Comunicación',
+  connectivity: 'Conectividad',
+  cursors: 'Cursores',
+  design: 'Diseño',
+  development: 'Desarrollo',
+  devices: 'Dispositivos',
+  education: 'Educación',
+  emoji: 'Emoji',
+  files: 'Archivos',
+  finance: 'Finanzas',
+  'food-beverage': 'Comida y bebida',
+  gaming: 'Juegos',
+  home: 'Hogar',
+  layout: 'Diseño de página',
+  'letters-digits': 'Letras y números',
+  logistics: 'Logística',
+  mail: 'Correo',
+  math: 'Matemáticas',
+  medical: 'Medicina',
+  multimedia: 'Multimedia',
+  nature: 'Naturaleza',
+  navigation: 'Navegación',
+  notifications: 'Notificaciones',
+  people: 'Personas',
+  photography: 'Fotografía',
+  science: 'Ciencia',
+  security: 'Seguridad',
+  shapes: 'Formas',
+  shopping: 'Compras',
+  social: 'Social',
+  sports: 'Deportes',
+  sustainability: 'Sostenibilidad',
+  text: 'Texto',
+  time: 'Tiempo',
+  tools: 'Herramientas',
+  transportation: 'Transporte',
+  travel: 'Viajes',
+  weather: 'Clima',
+};
+
 export function NotebookIconPicker({
   id,
   onClose,
@@ -103,11 +152,17 @@ export function NotebookIconPicker({
   const update = useWorkspace((state) => state.setNotebookIcon);
   const error = useWorkspace((state) => state.noteList.errorCode);
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState(featuredCategory);
   const [catalog, setCatalog] = useState<readonly string[]>([]);
+  const [categories, setCategories] = useState<Record<string, string[]>>({});
   useEffect(() => {
     let active = true;
     void import('lucide-react/dynamic').then(({ iconNames }) => {
       if (active) setCatalog(iconNames);
+    });
+    // Lucide's own categories (lucide.dev, ISC), loaded only with the picker.
+    void import('./lucide-categories.json').then((module) => {
+      if (active) setCategories(module.default);
     });
     return () => {
       active = false;
@@ -115,9 +170,17 @@ export function NotebookIconPicker({
   }, []);
   if (!book) return null;
   const featured = Object.keys(icons);
+  const tabs = [
+    [featuredCategory, 'Destacados'] as const,
+    ...Object.keys(categories)
+      .map((id) => [id, categoryLabels[id] ?? id] as const)
+      .sort((a, b) => a[1].localeCompare(b[1], 'es')),
+  ];
   const names = query.trim()
     ? filterIconNames([...new Set([...featured, ...catalog])], query)
-    : featured;
+    : category === featuredCategory
+      ? featured
+      : (categories[category] ?? []);
   return (
     <Modal title={`Icono de ${book.name}`} onClose={onClose}>
       <div className="dialog-form">
@@ -129,6 +192,25 @@ export function NotebookIconPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {!query.trim() && (
+          <div
+            className="notebook-icon-categories"
+            role="tablist"
+            aria-label="Categorías de iconos"
+          >
+            {tabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={category === id}
+                onClick={() => setCategory(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div
           className="notebook-icon-picker"
           role="group"

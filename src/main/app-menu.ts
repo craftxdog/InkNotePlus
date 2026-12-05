@@ -107,6 +107,10 @@ export function appMenuTemplate(options: {
       label: 'Archivo',
       submenu: [
         command('core:new-note', 'Nueva nota'),
+        command(
+          'core:new-note-in-separate-window',
+          'Nueva nota en una ventana aparte',
+        ),
         command('core:choose-template', 'Elegir plantilla…'),
         command('core:duplicate-note', 'Duplicar nota'),
         command('core:open-note-in-window', 'Abrir en una ventana nueva'),

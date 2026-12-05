@@ -4,6 +4,7 @@ interface ContextMenuActions {
   replaceMisspelling(word: string): void;
   addToDictionary(word: string): void;
   inspect(x: number, y: number): void;
+  lookUp(): void;
 }
 
 const separator: MenuItemConstructorOptions = { type: 'separator' };
@@ -12,6 +13,7 @@ export function contextMenuTemplate(
   params: ContextMenuParams,
   actions: ContextMenuActions,
   developmentMode: boolean,
+  platform: NodeJS.Platform = process.platform,
 ): MenuItemConstructorOptions[] {
   const word = params.misspelledWord;
   const suggestions = params.dictionarySuggestions.slice(0, 5);
@@ -30,6 +32,17 @@ export function contextMenuTemplate(
         },
       ]
     : [];
+  // macOS "Look Up" opens the system dictionary for the selection.
+  const selected = params.selectionText.trim().replace(/\s+/gu, ' ');
+  const lookUp: MenuItemConstructorOptions[] =
+    platform === 'darwin' && selected && !word
+      ? [
+          {
+            label: `Consultar «${selected.length > 24 ? `${selected.slice(0, 24)}…` : selected}»`,
+            click: () => actions.lookUp(),
+          },
+        ]
+      : [];
   const { canCut, canCopy, canPaste } = params.editFlags;
   const editing: MenuItemConstructorOptions[] = params.isEditable
     ? [
@@ -48,7 +61,7 @@ export function contextMenuTemplate(
         },
       ]
     : [];
-  return [spelling, editing, development]
+  return [spelling, lookUp, editing, development]
     .filter((group) => group.length)
     .flatMap((group, index) => (index ? [separator, ...group] : group));
 }

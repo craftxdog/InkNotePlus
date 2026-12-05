@@ -37,6 +37,7 @@ import { completeWithAnthropic } from './main/ai/anthropic-provider';
 import { completeWithCompatibleApi } from './main/ai/compatible-provider';
 import { fetchGithubSnippet } from './main/github-snippets';
 import { createGithubConnection } from './main/github-oauth';
+import { githubLinkTitle } from './main/github-titles';
 import { githubOAuthClientId } from './shared/github-snippet';
 import { registerAiHandlers } from './main/ipc/ai-handlers';
 import {
@@ -68,13 +69,13 @@ import { KEYMAP_CHANNELS } from './shared/keymap-file';
 import { createUpdateChecker } from './main/app-updates';
 import { createNoteLinkRouter, noteLinkFromArgv } from './main/note-links';
 import {
+  noteWindowInputSchema,
   MENU_COMMAND_CHANNEL,
   NOTE_WINDOW_CHANNEL,
 } from './shared/window-lifecycle';
 import { createNoteWindows } from './main/note-windows';
 import { isTrustedIpcEvent, trustWebContents } from './main/ipc/note-handlers';
 import { failure, success } from './shared/ipc';
-import { z } from './shared/validation';
 import { NOTE_LINK_CHANNEL } from './shared/external-link';
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
@@ -265,6 +266,8 @@ const systemEncryption: SecretEncryption = {
 };
 
 let syncController: ReturnType<typeof createSyncController> | null = null;
+// Set by the AI and GitHub module; link titles use it for private repositories.
+let githubTokenForLinks: { get(): string | null } | null = null;
 // A separate session lets sync use its own proxy without affecting the app.
 const syncSession = () => session.fromPartition('inknote-sync');
 function applySyncProxy(activeConfiguration: Configuration) {
@@ -408,7 +411,7 @@ function loadRenderer(window: BrowserWindow, search = '') {
 }
 
 const noteWindows = createNoteWindows({
-  create(noteId) {
+  create(noteId, notebookId) {
     if (!configuration) throw new Error('Configuration is not active.');
     const window = new BrowserWindow({
       ...createMainWindowOptions({
@@ -431,7 +434,10 @@ const noteWindows = createNoteWindows({
     );
     window.once('ready-to-show', () => window.show());
     window.once('closed', stopTrusting);
-    loadRenderer(window, `?noteWindow=${noteId ?? 'new'}`);
+    loadRenderer(
+      window,
+      `?noteWindow=${noteId ?? 'new'}${notebookId ? `&notebook=${notebookId}` : ''}`,
+    );
     return window;
   },
 });
@@ -491,6 +497,7 @@ function createWindow(activeConfiguration: Configuration): BrowserWindow {
           window.webContents.session.addWordToSpellCheckerDictionary(word);
         },
         inspect: (x, y) => window.webContents.inspectElement(x, y),
+        lookUp: () => window.webContents.showDefinitionForSelection(),
       },
       activeConfiguration.get(coreConfig.appearance).developmentMode,
     );
@@ -592,6 +599,7 @@ function initializeCoreModules(): Configuration {
         () => settings().aiProvider,
       );
       const githubToken = secret(coreConfig.githubSecret);
+      githubTokenForLinks = githubToken;
       const aiLog = path.join(app.getPath('userData'), 'ai.log');
       const service = createAiService({
         getSettings: settings,
@@ -648,9 +656,11 @@ function initializeCoreModules(): Configuration {
       ipcMain.handle(NOTE_WINDOW_CHANNEL, (event, input: unknown) => {
         if (!isTrustedIpcEvent(event, mainWindow?.webContents ?? null))
           return failure('unavailable');
-        const noteId = z.uuid().nullable().safeParse(input);
-        if (!noteId.success) return failure('invalid_input');
-        noteWindows.open(noteId.data);
+        const target = noteWindowInputSchema.safeParse(input);
+        if (!target.success) return failure('invalid_input');
+        if (target.data && typeof target.data === 'object')
+          noteWindows.open(null, target.data.notebookId);
+        else noteWindows.open(target.data);
         return success(true);
       });
     },
@@ -778,7 +788,9 @@ function initializeCoreModules(): Configuration {
         ipc: ipcMain,
         getMainWebContents: () => mainWindow?.webContents ?? null,
         openExternal: (url) => shell.openExternal(url),
-        fetchTitle: (url) => fetchPageTitle(url),
+        fetchTitle: async (url) =>
+          (await githubLinkTitle(url, githubTokenForLinks?.get() ?? null)) ??
+          fetchPageTitle(url),
         onNoteLinksReady: () => noteLinks.rendererReady(),
       });
     },

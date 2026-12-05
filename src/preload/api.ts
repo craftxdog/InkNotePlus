@@ -101,6 +101,7 @@ import {
   type ThemeResult,
 } from '../shared/themes';
 import {
+  noteWindowInputSchema,
   WINDOW_CHANNELS,
   closeRequestSchema,
   closeReadinessSchema,
@@ -242,7 +243,10 @@ export interface InkNoteApi {
   };
   onBeforeClose(listener: () => Promise<boolean>): () => void;
   onMenuCommand(listener: (command: string) => void): () => void;
-  openNoteWindow(noteId: string | null): Promise<Result<boolean>>;
+  openNoteWindow(
+    noteId: string | null,
+    options?: { notebookId: string | null },
+  ): Promise<Result<boolean>>;
   plugins: {
     list(): Promise<Result<PluginInfo[]>>;
     install(): Promise<Result<PluginInstallResponse | null>>;
@@ -785,12 +789,12 @@ export function createInkNoteApi(
           ipcRenderer.removeListener(KEYMAP_CHANNELS.changed, handler);
       },
     },
-    openNoteWindow: (noteId) =>
+    openNoteWindow: (noteId, options) =>
       invoke(
         ipcRenderer,
         NOTE_WINDOW_CHANNEL,
-        noteId,
-        z.uuid().nullable(),
+        options ? { noteId: null, notebookId: options.notebookId } : noteId,
+        noteWindowInputSchema,
         noteWindowResultSchema,
       ),
     onMenuCommand(listener) {

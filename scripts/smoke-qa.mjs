@@ -51,6 +51,11 @@ const checks = [
     `--binary=${binary}`,
   ],
   [
+    'Editor and preview alignment on the reading row',
+    'smoke-scroll-alignment.mjs',
+    `--binary=${binary}`,
+  ],
+  [
     '3000-note load, search and reload',
     'smoke-scale.mjs',
     `--binary=${binary}`,

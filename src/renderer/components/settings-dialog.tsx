@@ -14,6 +14,7 @@ import {
   Plug,
   Puzzle,
   RefreshCw,
+  Download,
 } from 'lucide-react';
 import { useWorkspace } from '../state/workspace-context';
 import { ThemeSettings } from './theme-settings';
@@ -30,7 +31,13 @@ import { IntegrationSettings } from './integration-settings';
 import { AiSettings, GithubSettings } from './ai-settings';
 import { GlobalShortcutField } from './global-shortcut-field';
 
-const sections = [
+// Inkdrop's Preferences sidebar order, with Plugins › Install nested.
+const sections: readonly {
+  id: string;
+  label: string;
+  icon: typeof Settings2;
+  nested?: boolean;
+}[] = [
   { id: 'general', label: 'General', icon: Settings2 },
   { id: 'editing', label: 'Edición', icon: Type },
   { id: 'preview', label: 'Vista previa', icon: Eye },
@@ -40,9 +47,19 @@ const sections = [
   { id: 'activity', label: 'Actividad', icon: Activity },
   { id: 'sync', label: 'Sincronización', icon: RefreshCw },
   { id: 'plugins', label: 'Plugins', icon: Puzzle },
+  { id: 'plugin-install', label: 'Instalar', icon: Download, nested: true },
   { id: 'integrations', label: 'Integraciones', icon: Plug },
-] as const;
-type Section = (typeof sections)[number]['id'];
+];
+type Section = string;
+// The help box Inkdrop shows at the top of some sections.
+const intros: Partial<Record<Section, string>> = {
+  themes:
+    'Los temas cambian el aspecto de la interfaz, del editor y de la vista previa. Funcionan los temas de Inkdrop 6.',
+  keybindings:
+    'Mod equivale a Command en macOS y Ctrl en Windows/Linux. Las secuencias se separan con espacios. Un campo vacío desactiva el atajo.',
+  integrations:
+    'Conecta asistentes de IA y otras apps con tus notas. Tú eliges qué pueden ver.',
+};
 
 export function SettingsDialog() {
   const preferences = useWorkspace((state) => state.preferences);
@@ -134,19 +151,20 @@ export function SettingsDialog() {
           ref={nav}
           onKeyDown={tabsKeyDown}
         >
-          {sections.map(({ id, label, icon: Icon }) => (
+          {sections.map(({ id, label, icon: Icon, nested }) => (
             <button
               key={id}
               type="button"
               role="tab"
+              data-level={nested ? '2' : '1'}
               id={`settings-tab-${id}`}
               aria-selected={section === id}
               aria-controls={`settings-panel-${id}`}
               tabIndex={section === id ? 0 : -1}
               onClick={() => choose(id)}
             >
-              <Icon size={18} aria-hidden="true" />
-              {label}
+              <span>{label}</span>
+              <Icon size={17} aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -159,12 +177,21 @@ export function SettingsDialog() {
         >
           <div className="settings-content">
             <header className="settings-section-header">
-              <h3>{sections.find((value) => value.id === section)!.label}</h3>
+              <h3>
+                {section === 'plugin-install'
+                  ? 'Plugins › Instalar'
+                  : sections.find((value) => value.id === section)!.label}
+              </h3>
               <span className="settings-saved">
                 <Check size={13} />
                 {error ? 'Error al guardar' : 'Guardado automático'}
               </span>
             </header>
+            {intros[section] && (
+              <p className="preferences-intro" role="note">
+                {intros[section]}
+              </p>
+            )}
             {section === 'general' && (
               <>
                 <SettingGroup title="Notas">
@@ -486,6 +513,7 @@ export function SettingsDialog() {
             {section === 'activity' && <ActivitySettings />}
             {section === 'sync' && <SyncSettings />}
             {section === 'plugins' && <PluginSettings />}
+            {section === 'plugin-install' && <PluginSettings view="install" />}
             {section === 'integrations' && (
               <>
                 <IntegrationSettings />
@@ -505,11 +533,6 @@ export function SettingsDialog() {
                     onChange={(event) => setQuery(event.target.value)}
                   />
                 </label>
-                <p className="settings-description">
-                  Mod equivale a Command en macOS y Ctrl en Windows/Linux. Las
-                  secuencias se separan con espacios. Un campo vacío desactiva
-                  el atajo.
-                </p>
                 <KeymapFileStatus />
                 <Keybindings query={query} />
                 <button

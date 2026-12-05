@@ -21,7 +21,8 @@
   .inkdrop-plugin-modal > .modal-content {
     position: relative;
     inline-size: min(640px, 100vw - 32px);
-    max-block-size: calc(100vh - 32px);
+    /* A plugin may size a modal to the whole window (mermaid's full screen). */
+    max-block-size: 100vh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -42,6 +43,7 @@
     inline-size: auto;
     min-inline-size: min(320px, 100vw - 32px);
     max-inline-size: min(720px, 100vw - 32px);
+    max-block-size: calc(88vh - 32px);
   }
   .inkdrop-plugin-modal > .modal-content > :only-child {
     flex: 1;

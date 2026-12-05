@@ -46,7 +46,7 @@ function setup(
   const store = createWorkspaceStore(api);
   render(
     <WorkspaceProvider store={store}>
-      <PluginSettings />
+      <PluginSettings view="install" />
     </WorkspaceProvider>,
   );
   return { api, store };
@@ -54,7 +54,6 @@ function setup(
 
 it('installs a plugin from the Inkdrop catalog and turns it on', async () => {
   const { api, store } = setup({ ok: true, name: 'vim' });
-  fireEvent.click(screen.getByRole('button', { name: 'Explorar catálogo' }));
   const row = await screen.findByRole('listitem', { name: 'vim' });
   expect(row.textContent).toMatch(/28[.,]319 descargas/);
   expect(
@@ -65,17 +64,15 @@ it('installs a plugin from the Inkdrop catalog and turns it on', async () => {
     expect(store.getState().preferences.enabledPlugins).toEqual(['vim']),
   );
   expect(api.plugins.installFromCatalog).toHaveBeenCalledWith('vim');
-  expect(
-    await screen.findByRole('checkbox', { name: 'Activar vim' }),
-  ).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Instalar vim' }).textContent).toBe(
-    'Instalado',
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Instalar vim' }).textContent,
+    ).toBe('Instalado'),
   );
 });
 
 it('explains why a catalog plugin could not be installed', async () => {
   setup({ ok: false, message: 'Ninguna versión de katex cumple «^9».' });
-  fireEvent.click(screen.getByRole('button', { name: 'Explorar catálogo' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Instalar math' }));
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Ninguna versión de katex cumple «^9».',
@@ -83,7 +80,13 @@ it('explains why a catalog plugin could not be installed', async () => {
 });
 
 it('warns that plugins run with full access, like Inkdrop', () => {
-  setup({ ok: true, name: 'vim' });
+  const { api } = createApi();
+  api.plugins.list = async () => success([]);
+  render(
+    <WorkspaceProvider store={createWorkspaceStore(api)}>
+      <PluginSettings />
+    </WorkspaceProvider>,
+  );
   expect(
     screen.getByText(/acceso completo a tus archivos y a la red/),
   ).toBeTruthy();

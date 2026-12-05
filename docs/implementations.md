@@ -522,6 +522,10 @@ La ausencia de estas funciones se comprobó en el código fuente.
 | FAL-29 | Más formatos de instalación | Windows y Linux ARM64, AppImage, Snap, Flathub, zip, Homebrew | **Resuelto en parte.** La versión 1.4.0 publica ZIP para macOS, Windows y Linux, incluidos Windows y Linux ARM64, e incluye una plantilla de Homebrew. Desde el 2026-11-20 cada versión publica también AppImage para Linux x64 y ARM64. Faltan Snap y Flathub.    |
 | FAL-30 | Redes corporativas          | Proxy, certificados propios y diagnóstico de red              | **Resuelto en parte el 2026-11-18.** La sincronización usa el proxy del sistema o uno propio, confía en los certificados del sistema e incluye un diagnóstico de conexión. El proxy no se probó en una red real y no se pueden importar certificados desde la app. |
 | FAL-31 | Aplicación móvil            | iOS y Android con el mismo editor                             | Proyecto aparte. Depende de FAL-16.                                                                                                                                                                                                                                |
+| FAL-32 | Actualizar plugins          | Preferencias › Plugins › Updates                              | Comparar la versión instalada con el catálogo, avisar y actualizar con las mismas comprobaciones que al instalar.                                                                                                                                                  |
+| FAL-33 | Atrás y adelante con ratón  | Botones 4 y 5 del ratón y gesto de tres dedos en macOS        | Escuchar `app-command` y `swipe` en la ventana y llamar a `core:navigate-back` y `core:navigate-forward`.                                                                                                                                                          |
+| FAL-34 | Origen de cada plugin       | Insignia Official o Community y enlace al repositorio         | Guardar `repository` del `package.json` y el origen del catálogo, y mostrarlos en la tarjeta.                                                                                                                                                                      |
+| FAL-35 | Preferencias en su ventana  | Ventana propia que se mueve aparte de la principal            | Abrir Preferencias en una `BrowserWindow` propia con la misma interfaz.                                                                                                                                                                                            |
 
 ## Siguientes pasos
 
@@ -596,3 +600,11 @@ la fase 1 sigue en 24 de 24.
 la ventana en blanco; el instalador de npm repetía paquetes y entraba en ciclos;
 un archivo de pruebas del plugin impedía instalarlo; faltaba la variable
 `--modal-background`.
+
+## Tarea #3: plugins, sincronización y Preferencias, 2026-12-05
+
+- **Mermaid a pantalla completa:** la pantalla negra venía de la versión instalada (anterior a la fase 2), que no tenía `markdownRenderer.Context` ni `Modal`. Con el código actual funciona; además la pantalla completa ya ocupa toda la ventana y un fallo de dibujo muestra una pantalla de recuperación (`AppErrorBoundary`) en vez de una ventana vacía.
+- **Sincronización:** se midió en la app empaquetada con imágenes, código, Mermaid, tablas, listas, citas y alertas, en los dos sentidos y escribiendo al final. Vista previa → editor y escritura ya estaban alineadas (≤ 3 px). Editor → vista previa se desfasaba unos 23 px en listas anidadas: `blendAnchors` ya no deja que un borde de bloque en la misma fila gane a la letra. Ahora queda en ≤ 4,4 px, y ≤ 10 px cuando la fila cae en el hueco entre dos elementos de lista. `scripts/smoke-scroll-alignment.mjs` lo comprueba.
+- **Preferencias:** estilo de Inkdrop (icono a la derecha, subsección Plugins › Instalar, avisos de ayuda y tarjetas con interruptor).
+- **Pruebas:** `smoke-scroll-alignment.mjs` (en la batería QA) y `smoke-plugins.mjs` (catálogo real, necesita red), más pruebas unitarias de la pantalla de recuperación, `blendAnchors` y Preferencias.
+- **Diferencias pendientes con Inkdrop, de más a menos importantes:** FAL-32 actualizar plugins, FAL-06 instalación automática de actualizaciones, FAL-33 atrás y adelante con el ratón, FAL-34 origen de cada plugin, FAL-35 Preferencias en su ventana, FAL-29 Snap y Flathub, FAL-28 Web Clipper en tiendas, FAL-27 publicar notas y FAL-31 app móvil.

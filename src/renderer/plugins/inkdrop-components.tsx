@@ -37,9 +37,24 @@ function ModalFrame({
   dialog,
 }: ModalProps & { dialog: boolean }) {
   const box = useRef<HTMLDivElement>(null);
+  const escape = useRef<(() => void) | undefined>(undefined);
+  escape.current = onEscKeyDown ?? onDismiss;
   useEffect(() => {
     if (visible && autofocus) box.current?.focus();
   }, [visible, autofocus]);
+  // Inkdrop closes a modal on Escape wherever the focus is: clicking or
+  // dragging a diagram can move it out of the box. Inside the box, keyDown
+  // below handles it first and stops it here.
+  useEffect(() => {
+    if (!visible) return;
+    const listener = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || !escape.current) return;
+      event.stopPropagation();
+      escape.current();
+    };
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, [visible]);
   if (!visible) return null;
   const backdrop = (event: MouseEvent) => {
     if (event.target === event.currentTarget)

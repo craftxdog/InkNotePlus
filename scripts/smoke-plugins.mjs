@@ -209,14 +209,17 @@ try {
   await page.waitForSelector('.mde-preview .plugin-code-block svg', {
     timeout: 20_000,
   });
-  await page.evaluate(() =>
-    document
-      .querySelector(
-        '.mde-preview .plugin-code-block button[title="Full screen"]',
-      )
-      .click(),
-  );
-  await page.waitForSelector('.modal-container.mermaid-fullscreen svg');
+  const openFullScreen = async () => {
+    await page.evaluate(() =>
+      document
+        .querySelector(
+          '.mde-preview .plugin-code-block button[title="Full screen"]',
+        )
+        .click(),
+    );
+    await page.waitForSelector('.modal-container.mermaid-fullscreen svg');
+  };
+  await openFullScreen();
   const box = await page.evaluate(() =>
     document
       .querySelector('.mermaid-fullscreen .modal-content')
@@ -228,6 +231,33 @@ try {
     [0, 0, 1400, 900],
     'mermaid full screen covers the whole window',
   );
+  // Real pointer input, not programmatic clicks: the view sat visibly on top
+  // but let every click through to the app underneath.
+  assert.ok(
+    await page.evaluate(() =>
+      document
+        .querySelector('.mermaid-fullscreen')
+        .contains(document.elementFromPoint(700, 450)),
+    ),
+    'the full screen view receives the pointer',
+  );
+  await page.mouse.move(700, 450);
+  await page.mouse.down();
+  await page.mouse.move(760, 480, { steps: 6 });
+  await page.mouse.up();
+  const close = await page.$('.mermaid-fullscreen .close-button');
+  const closeBox = await close.boundingBox();
+  await page.mouse.click(
+    closeBox.x + closeBox.width / 2,
+    closeBox.y + closeBox.height / 2,
+  );
+  await wait(500);
+  assert.equal(
+    await page.evaluate(() => !!document.querySelector('.mermaid-fullscreen')),
+    false,
+    'the close button closes the full screen view',
+  );
+  await openFullScreen();
   await page.keyboard.press('Escape');
   await wait(500);
   assert.equal(

@@ -52,3 +52,17 @@ it('does not restore a window that is not minimized', () => {
   expect(restore).not.toHaveBeenCalled();
   expect(focus).toHaveBeenCalledTimes(1);
 });
+
+it('tells a developer why the second process closed', () => {
+  const app = fakeApp(false);
+  const onLocked = vi.fn();
+  claimSingleInstance(app, vi.fn(), onLocked);
+  expect(onLocked).toHaveBeenCalledTimes(1);
+  expect(app.quit).toHaveBeenCalledTimes(1);
+});
+
+it('does not warn when it holds the lock', () => {
+  const onLocked = vi.fn();
+  claimSingleInstance(fakeApp(true), vi.fn(), onLocked);
+  expect(onLocked).not.toHaveBeenCalled();
+});

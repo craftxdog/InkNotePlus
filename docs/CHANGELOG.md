@@ -16,6 +16,18 @@
 - «Explorar catálogo» en Preferencias › Plugins instala plugins del catálogo de
   Inkdrop con sus dependencias de npm. Se probaron vim, code-fold, todo-support,
   insert-date, toc, markdown-emoji y math.
+- Los plugins pueden añadir componentes visuales: diálogos, botones en la barra
+  del editor y visores a pantalla completa. Funcionan narrow-note, narrow-book,
+  narrow-tag, mermaid y transparency.
+- El catálogo solo muestra plugins compatibles con Inkdrop 6; los de Inkdrop 5
+  explican por qué no se pueden instalar.
+
+### Corregido
+
+- Un plugin que falla al dibujar un bloque del preview ya no deja la ventana en
+  blanco: solo ese bloque muestra un aviso.
+- Las dependencias de npm de un plugin se instalan una sola vez, como en npm,
+  aunque haya ciclos entre paquetes.
 
 ### Cambiado
 

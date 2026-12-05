@@ -82,6 +82,7 @@ const bundle = () => ({
   main: 'lib/index.js',
   styles: ['.fixture { color: red; }'],
   keymap: [],
+  configSchema: {},
 });
 const log = () =>
   (globalThis as unknown as { fixtureLog: unknown[] }).fixtureLog;
@@ -138,4 +139,18 @@ it('hands plugins the host React, as Inkdrop does', async () => {
   expect(modules.react).toBe(react.default ?? react);
   expect(modules['react/jsx-runtime']).toBeTruthy();
   expect(modules['react-dom']).toBeTruthy();
+});
+
+it("takes setting defaults from package.json's configSchema, as transparency needs", async () => {
+  const running = await startNativePlugin(
+    {
+      ...bundle(),
+      configSchema: { windowOpacity: { type: 'number', default: 85 } },
+    },
+    host,
+    nodeRequire,
+    null,
+  );
+  expect(host.envFor('fixture').config.get('fixture.windowOpacity')).toBe(85);
+  running.stop();
 });

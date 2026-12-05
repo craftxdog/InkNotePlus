@@ -551,6 +551,7 @@ function initializeCoreModules(): Configuration {
         styleNonce,
         platform: process.platform,
         setWindowBackground: (color) => mainWindow?.setBackgroundColor(color),
+        setWindowOpacity: (opacity) => mainWindow?.setOpacity(opacity),
         onPreferencesChanged: () => {
           if (!configuration) return;
           installAppMenu(configuration);

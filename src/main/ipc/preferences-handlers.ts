@@ -10,6 +10,7 @@ import { isTrustedIpcEvent } from './note-handlers';
 import {
   WINDOW_CHANNELS,
   windowBackgroundSchema,
+  windowOpacitySchema,
 } from '../../shared/window-lifecycle';
 
 export function registerPreferencesHandlers(options: {
@@ -19,6 +20,7 @@ export function registerPreferencesHandlers(options: {
   styleNonce: string;
   platform: NodeJS.Platform;
   setWindowBackground?: (color: string) => void;
+  setWindowOpacity?: (opacity: number) => void;
   onPreferencesChanged?: () => void;
 }) {
   const { ipc, configuration } = options;
@@ -35,6 +37,14 @@ export function registerPreferencesHandlers(options: {
     } catch {
       return failure('unavailable');
     }
+  });
+  ipc.handle(WINDOW_CHANNELS.opacity, (event, input: unknown) => {
+    if (!isTrustedIpcEvent(event, options.getMainWebContents()))
+      return failure('unavailable');
+    const opacity = windowOpacitySchema.safeParse(input);
+    if (!opacity.success) return failure('invalid_input');
+    options.setWindowOpacity?.(opacity.data);
+    return success(true);
   });
   ipc.handle(PREFERENCES_CHANNELS.get, (event) => {
     if (!isTrustedIpcEvent(event, options.getMainWebContents()))
@@ -67,6 +77,7 @@ export function registerPreferencesHandlers(options: {
       ipc.removeHandler(PREFERENCES_CHANNELS.get);
       ipc.removeHandler(PREFERENCES_CHANNELS.update);
       ipc.removeHandler(WINDOW_CHANNELS.background);
+      ipc.removeHandler(WINDOW_CHANNELS.opacity);
     },
   };
 }

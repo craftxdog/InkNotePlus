@@ -193,7 +193,10 @@ describe('native plugin loading', () => {
     const store = createPluginStore(data);
     await store.install(
       plugin({
-        'package.json': manifest({ main: './lib/index' }),
+        'package.json': manifest({
+          main: './lib/index',
+          configSchema: { opacity: { type: 'number', default: 85 } },
+        }),
         'lib/index.js': 'module.exports = {}',
         'node_modules/dep/index.js': 'module.exports = 1',
         'styles/vim.css': '.cm-vim { color: red; }',
@@ -209,6 +212,7 @@ describe('native plugin loading', () => {
       root: path.join(data, 'plugins', 'mi-plugin'),
       main: 'lib/index.js',
       styles: ['.cm-vim { color: red; }'],
+      configSchema: { opacity: { type: 'number', default: 85 } },
       keymap: [
         {
           selector: '.cm-editor',
@@ -349,6 +353,40 @@ describe('catalog installs', () => {
     );
     expect(readFileSync(path.join(lib, 'plain.js'), 'utf8')).toBe(
       'module.exports = "import x from y";\n',
+    );
+  });
+
+  it('compiles module files with JSX and leaves files it cannot compile, like test files', async () => {
+    const { create } = await import('tar');
+    const data = temp();
+    const store = createPluginStore(data);
+    const source = plugin({
+      'package.json': manifest({ main: './lib/index' }),
+      'lib/index.js': 'module.exports = {};\n',
+      'test/view.test.js':
+        'import React from "react";\nexport const view = <div />;\n',
+      'test/broken.js': 'import { from;\n',
+    });
+    const archive = path.join(temp(), 'p.tgz');
+    await create({ cwd: source, file: archive, gzip: true }, [
+      'package.json',
+      'lib',
+      'test',
+    ]);
+    expect(
+      await store.installArchive(
+        new Uint8Array(readFileSync(archive)),
+        'mi-plugin',
+        async () => {},
+        {},
+      ),
+    ).toEqual({ ok: true, name: 'mi-plugin' });
+    const root = path.join(data, 'plugins', 'mi-plugin');
+    expect(
+      readFileSync(path.join(root, 'test', 'view.test.js'), 'utf8'),
+    ).toMatch(/require\(['"]react['"]\)/);
+    expect(readFileSync(path.join(root, 'test', 'broken.js'), 'utf8')).toBe(
+      'import { from;\n',
     );
   });
 });

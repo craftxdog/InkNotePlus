@@ -53,6 +53,8 @@ export const pluginNativeBundleSchema = z
     main: z.string().max(300),
     styles: z.array(z.string().max(1_000_000)).max(16),
     keymap: z.array(pluginKeymapEntrySchema).max(200),
+    /** package.json's `configSchema`: setting defaults, as in Inkdrop. */
+    configSchema: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
 export type PluginNativeBundle = z.output<typeof pluginNativeBundleSchema>;

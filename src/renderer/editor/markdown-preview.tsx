@@ -7,6 +7,7 @@ import {
   useContext,
   useLayoutEffect,
   useRef,
+  Component,
   type ComponentProps,
   type ComponentType,
   type ReactNode,
@@ -393,17 +394,39 @@ function usePluginCode(language: string) {
   ) as PluginCodeComponent | null;
 }
 
+/** A failing plugin component shows a notice instead of breaking the app. */
+class PluginCodeBoundary extends Component<
+  { language: string; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <span role="alert" className="extension-error">
+        Un plugin no pudo mostrar este bloque ({this.props.language}).
+      </span>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
 function PreviewCode({ children, className }: ComponentProps<'code'>) {
   const math = useWorkspace((state) => state.preferences.mathEnabled);
   const inline = className?.includes('math-inline');
   const Plugin = usePluginCode(inline ? 'inline_math' : '');
   if (inline && Plugin)
     return (
-      <Suspense fallback={<code>{children}</code>}>
-        <Plugin lang="inline_math" className={className}>
-          {[String(children)]}
-        </Plugin>
-      </Suspense>
+      <PluginCodeBoundary language="inline_math">
+        <Suspense fallback={<code>{children}</code>}>
+          <Plugin lang="inline_math" className={className}>
+            {[String(children)]}
+          </Plugin>
+        </Suspense>
+      </PluginCodeBoundary>
     );
   return inline && math ? (
     <Suspense fallback={<code>{children}</code>}>
@@ -434,20 +457,22 @@ function PreviewBlock({ node }: ComponentProps<'pre'> & ExtraProps) {
   if (Plugin && language)
     return (
       <div {...source} className="plugin-code-block">
-        <Suspense
-          fallback={
-            <pre>
-              <code>{text}</code>
-            </pre>
-          }
-        >
-          <Plugin
-            lang={language.replace(/^language-/, '')}
-            className={language}
+        <PluginCodeBoundary language={language.replace(/^language-/, '')}>
+          <Suspense
+            fallback={
+              <pre>
+                <code>{text}</code>
+              </pre>
+            }
           >
-            {[text]}
-          </Plugin>
-        </Suspense>
+            <Plugin
+              lang={language.replace(/^language-/, '')}
+              className={language}
+            >
+              {[text]}
+            </Plugin>
+          </Suspense>
+        </PluginCodeBoundary>
       </div>
     );
   if (language === 'language-math' && math)

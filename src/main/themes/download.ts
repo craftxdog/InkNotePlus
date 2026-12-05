@@ -57,7 +57,7 @@ export async function downloadResource(
       Number(response.headers.get('content-length')) > maxBytes
     ) {
       await response.body?.cancel();
-      throw new Error('unavailable');
+      throw new Error(response.status === 404 ? 'not_found' : 'unavailable');
     }
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];

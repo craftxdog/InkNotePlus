@@ -6,6 +6,7 @@ const info = (name: string, extra: object = {}) => ({
   name,
   downloads: 10,
   releases: { latest: '1.0.0' },
+  compatibleMajors: [5, 6],
   metadata: { name, version: '1.0.0', description: `${name} plugin`, ...extra },
 });
 
@@ -88,5 +89,35 @@ describe('resource downloads', () => {
         'https://registry.npmjs.org',
       ]),
     ).rejects.toThrow();
+  });
+
+  it('leaves out plugins written only for Inkdrop 5 (CodeMirror 5)', async () => {
+    const old = { ...info('table-editor'), compatibleMajors: [5] };
+    const download = vi.fn(async () =>
+      new TextEncoder().encode(JSON.stringify([info('vim'), old])),
+    );
+    const registry = new PluginRegistry(download);
+    expect((await registry.browse({})).map((row) => row.name)).toEqual(['vim']);
+    download.mockImplementation(async () =>
+      new TextEncoder().encode(JSON.stringify(old)),
+    );
+    await expect(registry.package('table-editor')).rejects.toThrow(
+      'not_compatible',
+    );
+  });
+
+  it('reports a plugin the catalog has no Inkdrop 6 release of as not compatible', async () => {
+    const response = new Response(
+      JSON.stringify({ error: 'not_found', message: 'No compatible version' }),
+      { status: 404 },
+    );
+    const registry = new PluginRegistry((url, max) =>
+      downloadResource(async () => response, url, max, [
+        'https://api.inkdrop.app',
+      ]),
+    );
+    await expect(registry.package('table-editor')).rejects.toThrow(
+      'not_compatible',
+    );
   });
 });

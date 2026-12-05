@@ -12,6 +12,10 @@ export function UiProvider({
 }) {
   return <UiContext value={registry}>{children}</UiContext>;
 }
+/** The window's layout registry, which native plugins also extend. */
+export function useUiRegistry() {
+  return useContext(UiContext);
+}
 export function UiSlot({ name }: { name: UiLayout }) {
   const registry = useContext(UiContext);
   if (!registry) return null;

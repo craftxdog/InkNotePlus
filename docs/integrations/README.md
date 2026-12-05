@@ -123,5 +123,10 @@ Disponible en el objeto global `inkdrop`:
 | `contextMenu.add`                                                   | Opciones en el menú del clic derecho             |
 | `markdownRenderer.remarkPlugins`, `remarkCodeComponents`            | Ampliar el preview                               |
 
-Los componentes visuales en layouts (barras laterales, diálogos) aún no están
-disponibles.
+| `components.registerClass`, `layouts.addComponentToLayout` | Componentes en los layouts (`modal`, `editor-toolbar`…) |
+| `components.getComponentClass('Dialog' \| 'Modal' \| 'Button')` | Componentes de Inkdrop 6 |
+| `useModal`, `store.getState()`, `localDB`, `window.setOpacity` | Diálogos, estado, notas y ventana |
+
+Solo se pueden instalar plugins compatibles con Inkdrop 6; los de Inkdrop 5 usan
+CodeMirror 5. Si un plugin falla al dibujar, solo su bloque o componente muestra
+un aviso.

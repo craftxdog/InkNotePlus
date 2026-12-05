@@ -12,7 +12,12 @@ const packageInfo = z.object({
   downloads: z.number().default(0),
   metadata,
   releases: z.object({ latest: z.string() }),
+  // Inkdrop versions the plugin works with. Inkdrop 5 plugins use
+  // CodeMirror 5 and cannot run on InkNote's CodeMirror 6 editor.
+  compatibleMajors: z.array(z.number()).optional(),
 });
+const compatible = (row: { compatibleMajors?: number[] }) =>
+  !row.compatibleMajors || row.compatibleMajors.includes(6);
 const base = 'https://api.inkdrop.app/v2/packages';
 export type FetchResource = (
   url: string,
@@ -52,7 +57,7 @@ export class PluginRegistry {
       .array(packageInfo)
       .max(500)
       .parse(await this.json(url))
-      .filter((row) => !row.metadata.theme)
+      .filter((row) => !row.metadata.theme && compatible(row))
       .map((row) => ({
         name: row.name,
         version: row.releases.latest,
@@ -62,10 +67,18 @@ export class PluginRegistry {
       }));
   }
   async package(name: string) {
-    const info = packageInfo.parse(
-      await this.json(`${base}/${encodeURIComponent(name)}`),
-    );
+    let raw: unknown;
+    try {
+      raw = await this.json(`${base}/${encodeURIComponent(name)}`);
+    } catch (error) {
+      // Asked as Inkdrop 6, the catalog answers 404 for Inkdrop 5 plugins.
+      if (error instanceof Error && error.message === 'not_found')
+        throw new Error('not_compatible');
+      throw error;
+    }
+    const info = packageInfo.parse(raw);
     if (info.metadata.theme) throw new Error('not_a_plugin');
+    if (!compatible(info)) throw new Error('not_compatible');
     const version = info.releases.latest;
     if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version))
       throw new Error('invalid_package');

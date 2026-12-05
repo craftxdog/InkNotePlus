@@ -49,8 +49,9 @@ export class UiRegistry {
     component: ComponentType,
   ): Disposable {
     if (
-      !/^[a-z][a-z0-9.-]*$/.test(owner) ||
-      !/^[A-Z][a-zA-Z0-9]*$/.test(name) ||
+      // Bundled modules (core.templates) and plugins (plugin:wiki_links).
+      !/^[a-z][a-z0-9._:-]*$/i.test(owner) ||
+      !/^[A-Za-z][A-Za-z0-9_]*$/.test(name) ||
       this.components.has(name)
     )
       throw new Error('Invalid or duplicate UI component.');
@@ -63,6 +64,12 @@ export class UiRegistry {
           this.deleteClass(owner, name);
       },
     };
+  }
+  /** Every registered class by name, like `inkdrop.components.classes`. */
+  classes() {
+    return Object.fromEntries(
+      [...this.components].map(([name, entry]) => [name, entry.component]),
+    );
   }
   getComponentClass(name: string) {
     return this.components.get(name)?.component;

@@ -132,7 +132,13 @@ export function Sidebar({
       <NotebookBreadcrumbs />
       <div className="sidebar-scroll">
         <UiSlot name={scope ? 'sidebar-workspace-menu' : 'sidebar-menu'} />
-        {row('Todas las notas', FileText, { type: 'all' }, library.total)}
+        {row(
+          'Todas las notas',
+          FileText,
+          { type: 'all' },
+          library.total,
+          'sidebar-menu-item-content sidebar-menu-item-all-notes',
+        )}
         {row(
           'Plantillas de notas',
           Files,
@@ -372,7 +378,7 @@ function SidebarItem({
       onContextMenu={onContextMenu}
     >
       <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
-      <span className="navigation-label">{label}</span>
+      <span className="navigation-label content">{label}</span>
       {count !== undefined && <span className="navigation-count">{count}</span>}
     </button>
   );

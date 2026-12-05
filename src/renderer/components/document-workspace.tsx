@@ -334,7 +334,8 @@ export function DocumentWorkspace({
   );
   return (
     <main
-      className="editor-layout"
+      // `editor` is Inkdrop's class; plugins such as narrow-tag measure it.
+      className="editor-layout editor"
       aria-label="Editor"
       data-editor-mode={mode}
       data-mode-switch={preferences.editorModeSwitchPlacement}

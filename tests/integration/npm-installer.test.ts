@@ -86,7 +86,7 @@ const read = (...parts: string[]) =>
   readFileSync(path.join(root, 'node_modules', ...parts), 'utf8');
 
 describe('npm dependency installer', () => {
-  it('installs the highest matching versions and nested dependencies', async () => {
+  it('installs the highest matching versions, placing dependencies at the root like npm', async () => {
     const { fetchResource } = await registry({
       katex: [
         { version: '0.15.0' },
@@ -101,7 +101,7 @@ describe('npm dependency installer', () => {
       { fetchResource },
     );
     expect(read('katex', 'index.js')).toBe("module.exports = 'katex@0.16.9';");
-    expect(read('katex', 'node_modules', 'commander', 'index.js')).toBe(
+    expect(read('commander', 'index.js')).toBe(
       "module.exports = 'commander@8.3.0';",
     );
     expect(result.installed).toEqual(['katex@0.16.9', 'commander@8.3.0']);
@@ -173,5 +173,44 @@ describe('npm dependency installer', () => {
     await expect(
       installDependencies(root, { x: '1.0.0' }, { fetchResource }),
     ).rejects.toThrow('registro de npm');
+  });
+
+  it('installs each package once, even with circular dependencies', async () => {
+    const { fetchResource, requested } = await registry({
+      a: [
+        { version: '1.0.0', dependencies: { b: '^1.0.0', shared: '^1.0.0' } },
+      ],
+      b: [
+        { version: '1.0.0', dependencies: { a: '^1.0.0', shared: '^1.1.0' } },
+      ],
+      shared: [{ version: '1.0.0' }, { version: '1.2.0' }],
+    });
+    const result = await installDependencies(
+      root,
+      { a: '^1.0.0' },
+      { fetchResource },
+    );
+    expect(result.installed.sort()).toEqual([
+      'a@1.0.0',
+      'b@1.0.0',
+      'shared@1.2.0',
+    ]);
+    expect(requested.filter((url) => url.endsWith('.tgz'))).toHaveLength(3);
+  });
+
+  it('nests a version that conflicts with the one at the root', async () => {
+    const { fetchResource } = await registry({
+      app: [{ version: '1.0.0', dependencies: { lib: '^2.0.0' } }],
+      lib: [{ version: '1.5.0' }, { version: '2.1.0' }],
+    });
+    await installDependencies(
+      root,
+      { lib: '^1.0.0', app: '^1.0.0' },
+      { fetchResource },
+    );
+    expect(read('lib', 'index.js')).toBe("module.exports = 'lib@1.5.0';");
+    expect(read('app', 'node_modules', 'lib', 'index.js')).toBe(
+      "module.exports = 'lib@2.1.0';",
+    );
   });
 });

@@ -101,6 +101,7 @@ import {
   closeConfirmationSchema,
   closeResultSchema,
   windowBackgroundSchema,
+  windowOpacitySchema,
   MENU_COMMAND_CHANNEL,
   NOTE_WINDOW_CHANNEL,
   noteWindowResultSchema,
@@ -283,6 +284,7 @@ export interface InkNoteApi {
     onChange(listener: (file: KeymapFile) => void): () => void;
   };
   setWindowBackground(color: string): Promise<Result<boolean>>;
+  setWindowOpacity(opacity: number): Promise<Result<boolean>>;
   reloadWindow(): Promise<Result<boolean>>;
   links: {
     openExternal(url: string): Promise<Result<boolean>>;
@@ -336,6 +338,14 @@ export function createInkNoteApi(
         WINDOW_CHANNELS.background,
         color,
         windowBackgroundSchema,
+        closeResultSchema,
+      ),
+    setWindowOpacity: (opacity) =>
+      invoke(
+        ipcRenderer,
+        WINDOW_CHANNELS.opacity,
+        opacity,
+        windowOpacitySchema,
         closeResultSchema,
       ),
     transfer: {

@@ -37,3 +37,18 @@ describe('trusted React layout contributions', () => {
     expect(registry.getComponentClass('ExamplePanel')).toBeUndefined();
   });
 });
+
+describe('Inkdrop plugin components', () => {
+  it('accepts plugin owners and component names as Inkdrop does, and lists classes', () => {
+    const registry = new UiRegistry();
+    const View = () => null;
+    registry.registerClass('plugin:wiki_links', 'narrowNoteDialog', View);
+    registry.addComponentToLayout(
+      'plugin:wiki_links',
+      'modal',
+      'narrowNoteDialog',
+    );
+    expect(registry.classes()).toEqual({ narrowNoteDialog: View });
+    expect(registry.getLayout('modal')).toHaveLength(1);
+  });
+});

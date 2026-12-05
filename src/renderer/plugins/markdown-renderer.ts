@@ -1,3 +1,5 @@
+import { createContext } from 'react';
+
 // Inkdrop's `markdownRenderer`: plugins push remark or rehype plugins into
 // these lists (or assign new ones) and the preview renders with them.
 type PluginList = unknown[];
@@ -41,6 +43,8 @@ export function createMarkdownRenderer() {
   let rehype = observed([]);
   const markdownRenderer = {
     remarkCodeComponents: codeComponents,
+    // What the preview tells code components; InkNote has no print mode.
+    Context: createContext({ printMode: false }),
     get remarkPlugins() {
       return remark;
     },

@@ -44,6 +44,7 @@ export function NotebookBreadcrumbs() {
       <ol>
         <li>
           <IconButton
+            className="back-button"
             icon={Library}
             label="Volver a biblioteca"
             onClick={() => void focus(null)}
@@ -138,7 +139,9 @@ export function NotebookTree({
     return (
       <div key={book.id}>
         <div
-          className="notebook-row"
+          // Inkdrop's class names too: plugins such as narrow-book find
+          // notebooks in the sidebar by them.
+          className="notebook-row sidebar-menu-book-list-item"
           data-notebook-depth={depth}
           data-drop={drop?.id === book.id ? drop.zone : undefined}
           draggable={!searching}
@@ -211,7 +214,7 @@ export function NotebookTree({
           </button>
           <button
             type="button"
-            className="notebook-select"
+            className="notebook-select disclosure-label"
             aria-current={
               navigation.type === 'notebook' && navigation.id === book.id
                 ? 'page'
@@ -229,7 +232,7 @@ export function NotebookTree({
               }
             }}
           >
-            <span className="navigation-label">{book.name}</span>
+            <span className="navigation-label content">{book.name}</span>
             {counts && (
               <span className="navigation-count">
                 {open || !children ? book.count : book.descendantCount}

@@ -1,6 +1,6 @@
 # Historial de versiones
 
-## Sin publicar
+## 1.8.0 — 2026-12-05
 
 ### Añadido
 
@@ -8,7 +8,6 @@
   mientras escribes y puedes crear una nueva si no existe.
 - El selector Editor / Ambos / Vista previa puede ir arriba o como barra vertical
   en el borde derecho (Preferencias › Edición).
-
 - «Conectar con Claude Desktop» en Preferencias › Integraciones. InkNote hace de
   puente (`--mcp-stdio`) y lee la contraseña del llavero, así que la
   configuración de Claude no la guarda. También hay configuraciones para copiar
@@ -37,18 +36,17 @@
   fila de lectura.
 - La pantalla completa de mermaid dejaba un margen de 16 px arriba y abajo; ahora
   ocupa toda la ventana.
-
 - Un plugin que falla al dibujar un bloque del preview ya no deja la ventana en
   blanco: solo ese bloque muestra un aviso.
 - Las dependencias de npm de un plugin se instalan una sola vez, como en npm,
   aunque haya ciclos entre paquetes.
+- 1319 pruebas automatizadas, lint y TypeScript aprobados.
 
 ### Cambiado
 
 - Con algún plugin activado, los plugins se ejecutan en la ventana con acceso
   completo a Node, como en Inkdrop, en lugar de aislados. Activar o desactivar
   el primer plugin pide reiniciar. Sin plugins, la ventana sigue aislada.
-
 - El botón para mostrar la lista de notas ya no aparece en la barra del editor
   cuando la lista está visible. Solo se muestra en ventanas estrechas, donde la
   lista queda oculta.

@@ -8,6 +8,11 @@
     color: var(--text-color);
     background: var(--page-background);
   }
+  /* Inkdrop's icons are Lucide at a thin stroke. Icons left at Lucide's
+     default (2) get the same weight; deliberate thinner ones keep theirs. */
+  svg.lucide[stroke-width='2'] {
+    stroke-width: 1.6;
+  }
   html,
   body,
   #root {

@@ -43,7 +43,8 @@ import { indentMarkdown, outdentMarkdown } from './list-indentation';
 import { tableCommands, tableEditing } from './table-editor';
 import { markdownCompletion } from './markdown-completion';
 import type { VimAction } from './vim-mode';
-import { selectionToolbar } from './selection-toolbar';
+import { selectionToolbar, tableToolbar } from './selection-toolbar';
+import { codeCopyButton } from './code-copy';
 import type { CompletionSource } from '@codemirror/autocomplete';
 import { markdownTabKeys } from '../../shared/editor-keybindings';
 import { importableImageType } from '../../shared/images';
@@ -64,6 +65,7 @@ export function MarkdownEditor({
   onInsertImage,
   onVimAction,
   onFloatingToolbar,
+  onTableToolbar,
   noteLinks,
   fetchLinkTitle,
   aiSuggest,
@@ -78,6 +80,7 @@ export function MarkdownEditor({
   onInsertImage?: () => void;
   onVimAction?: (action: VimAction, argument?: string) => void;
   onFloatingToolbar?: (element: HTMLElement | null) => void;
+  onTableToolbar?: (element: HTMLElement | null) => void;
   noteLinks?: CompletionSource;
   fetchLinkTitle?: (url: string) => Promise<string | null>;
   aiSuggest?: AiSuggestionOptions['suggest'];
@@ -92,6 +95,7 @@ export function MarkdownEditor({
     onInsertImage,
     onVimAction,
     onFloatingToolbar,
+    onTableToolbar,
     noteLinks,
     fetchLinkTitle,
     linkTitleFetch: preferences.linkTitleFetch,
@@ -106,6 +110,7 @@ export function MarkdownEditor({
     onInsertImage,
     onVimAction,
     onFloatingToolbar,
+    onTableToolbar,
     noteLinks,
     fetchLinkTitle,
     linkTitleFetch: preferences.linkTitleFetch,
@@ -120,6 +125,11 @@ export function MarkdownEditor({
       selectionToolbar((element) =>
         callbacks.current.onFloatingToolbar?.(element),
       ),
+    [],
+  );
+  const tables = useMemo(
+    () =>
+      tableToolbar((element) => callbacks.current.onTableToolbar?.(element)),
     [],
   );
   const initialSettings = useRef(preferences);
@@ -252,6 +262,8 @@ export function MarkdownEditor({
               callbacks.current.fetchLinkTitle?.(url) ?? Promise.resolve(null),
             autoFetch: () => callbacks.current.linkTitleFetch,
           }),
+          tables,
+          codeCopyButton,
           Prec.high(
             keymap.of([
               {
@@ -315,7 +327,7 @@ export function MarkdownEditor({
       viewRef.current = null;
       view.destroy();
     };
-  }, [nonce, settings, keyboard, floating]);
+  }, [nonce, settings, keyboard, floating, tables]);
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;

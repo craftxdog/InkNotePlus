@@ -205,7 +205,7 @@ export function SettingsDialog() {
                         })
                       }
                     >
-                      <option value="">Sin notebook</option>
+                      <option value="">Inbox</option>
                       {books.map((book) => (
                         <option key={book.id} value={book.id}>
                           {book.name}

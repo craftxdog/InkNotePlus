@@ -174,30 +174,61 @@
     inline-size: 28px;
     block-size: 26px;
   }
+  /* Inkdrop's floating format bar: one rounded row of quiet icons in groups. */
+  .cm-tooltip.inknote-floating-format {
+    border-radius: 12px;
+  }
   .inknote-floating-format [role='toolbar'] {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 2px;
-    padding: 4px;
-    max-inline-size: min(100vw - 24px, 420px);
+    padding: 6px 8px;
+    max-inline-size: calc(100vw - 24px);
+    overflow-x: auto;
   }
   .inknote-floating-format .icon-button {
-    inline-size: 28px;
-    block-size: 28px;
+    flex: none;
+    inline-size: 32px;
+    block-size: 30px;
+    color: var(--muted-text-color);
   }
-  .table-toolbar-control {
-    display: inline-flex;
+  .inknote-floating-format .icon-button:hover {
+    color: var(--text-color);
+  }
+  .toolbar-divider {
+    flex: none;
+    inline-size: 1px;
+    block-size: 20px;
+    margin-inline: 6px;
+    background: var(--border-color);
+  }
+  /* Inkdrop's floating table bar: one rounded row of quiet icons, grouped
+     by thin dividers, pointing at the cursor. */
+  .cm-tooltip.inknote-floating-table {
+    border-radius: 12px;
+  }
+  .cm-tooltip.inknote-floating-table .cm-tooltip-arrow::after {
+    border-top-color: var(--popup-background);
+  }
+  .table-toolbar {
+    display: flex;
     align-items: center;
-    gap: 4px;
-    padding-inline: 4px;
+    gap: 2px;
+    padding: 6px 8px;
   }
-  .table-toolbar-control select {
-    min-inline-size: 0;
-    max-inline-size: 140px;
-    background: var(--input-background);
-    border: 1px solid var(--border-color);
-    border-radius: var(--5px);
-    font-size: var(--small);
+  .table-toolbar .icon-button {
+    inline-size: 32px;
+    block-size: 30px;
+    color: var(--muted-text-color);
+  }
+  .table-toolbar .icon-button:hover {
+    color: var(--text-color);
+  }
+  .table-toolbar-divider {
+    inline-size: 1px;
+    block-size: 20px;
+    margin-inline: 6px;
+    background: var(--border-color);
   }
   .editor-toolbar[hidden] {
     display: none;

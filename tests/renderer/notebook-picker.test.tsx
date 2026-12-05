@@ -53,7 +53,7 @@ const books: Notebook[] = [
   },
   {
     id: 'inbox',
-    name: 'Inbox',
+    name: 'Bandeja',
     parentId: null,
     icon: 'inbox',
     count: 2,
@@ -98,8 +98,8 @@ it('shows a searchable, hierarchical selector with the current notebook', () => 
   expect(document.activeElement).toBe(search);
   const options = within(screen.getByRole('listbox')).getAllByRole('option');
   expect(options.map((option) => option.getAttribute('aria-label'))).toEqual([
-    'Sin notebook',
     'Inbox',
+    'Bandeja',
     'Trabajo',
     'Trabajo / Proyectos',
   ]);
@@ -132,7 +132,7 @@ it('supports arrow keys and cancels without changing the saved notebook', () => 
   expect(changed).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(trigger);
   fireEvent.click(trigger);
-  fireEvent.click(screen.getByRole('option', { name: 'Sin notebook' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Inbox' }));
   expect(changed).toHaveBeenCalledWith(null);
 });
 
@@ -185,7 +185,7 @@ it('autosaves a chosen notebook without replacing the note status or tags', asyn
   const { unmount } = render(<App store={store} />);
   fireEvent.click(
     await screen.findByRole('button', {
-      name: 'Notebook de la nota: Sin notebook',
+      name: 'Notebook de la nota: Inbox',
     }),
   );
   fireEvent.click(screen.getByRole('option', { name: 'Trabajo / Proyectos' }));

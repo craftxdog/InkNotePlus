@@ -6,7 +6,36 @@ export const GITHUB_CHANNELS = {
   status: 'github:status',
   setToken: 'github:set-token',
   clearToken: 'github:clear-token',
+  connect: 'github:connect',
+  connectWait: 'github:connect-wait',
+  connectCancel: 'github:connect-cancel',
+  account: 'github:account',
 } as const;
+
+// "Connect GitHub" with the OAuth device flow, like Inkdrop v6. The public
+// client ID of the InkNote OAuth App (Device Flow enabled); empty until set.
+export const githubOAuthClientId = 'Ov23liUFMyy19405QFzD';
+
+export const githubConnectStartSchema = z.discriminatedUnion('status', [
+  z
+    .object({
+      status: z.literal('pending'),
+      userCode: z.string(),
+      verificationUri: z.string(),
+    })
+    .strict(),
+  z.object({ status: z.enum(['not_configured', 'failed']) }).strict(),
+]);
+export type GithubConnectStart = z.output<typeof githubConnectStartSchema>;
+export const githubConnectResultSchema = z.discriminatedUnion('status', [
+  z
+    .object({ status: z.literal('connected'), login: z.string().nullable() })
+    .strict(),
+  z
+    .object({ status: z.enum(['denied', 'expired', 'cancelled', 'failed']) })
+    .strict(),
+]);
+export type GithubConnectResult = z.output<typeof githubConnectResultSchema>;
 
 export const githubSnippetResponseSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('ok'), markdown: z.string() }).strict(),
@@ -34,6 +63,11 @@ const result = <T extends z.ZodType>(data: T) =>
   ]);
 export const githubSnippetResultSchema = result(githubSnippetResponseSchema);
 export const githubStatusResultSchema = result(z.boolean());
+export const githubConnectStartResultSchema = result(githubConnectStartSchema);
+export const githubConnectResultResultSchema = result(
+  githubConnectResultSchema,
+);
+export const githubAccountResultSchema = result(z.string().nullable());
 
 export interface GithubLocation {
   owner: string;

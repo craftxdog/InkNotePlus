@@ -54,7 +54,10 @@ function splitCells(text: string, offset: number): Cell[] {
   function append(end: number) {
     const raw = text.slice(start, end);
     const value = raw.trim();
-    const from = start + raw.length - raw.trimStart().length;
+    // An empty cell puts the cursor after its leading space, ready to type.
+    const from = value
+      ? start + raw.length - raw.trimStart().length
+      : start + Math.min(1, raw.length);
     cells.push({
       value,
       from: offset + from,
@@ -233,7 +236,7 @@ function renderTable(
     return start + '-'.repeat(width - start.length - end.length) + end;
   });
   lines.splice(1, 0, `| ${rule.join(' | ')} |`);
-  const separatorPrefix = prefixes[1] ?? '';
+  const separatorPrefix = prefixes[1] ?? prefixes[0] ?? '';
   const fullLines = lines.map((line, i) =>
     i ? (prefixes[i] ?? separatorPrefix) + line : line,
   );
@@ -241,11 +244,91 @@ function renderTable(
   return text.length <= limit ? { text, lines, fullLines } : null;
 }
 
+const draftPrefix = /^(?:[ \t]*>)*[ \t]*(?=\|)/;
+const codeNodes = new Set([
+  'FencedCode',
+  'CodeBlock',
+  'HTMLBlock',
+  'CommentBlock',
+]);
+
+// GFM only parses a table once it has its `| --- |` row. Like Inkdrop, a line
+// that starts with a pipe already counts as a table while you type it, so Tab
+// and Enter can build the rest.
+function draftAtCursor(state: EditorState) {
+  if (
+    state.selection.ranges.length !== 1 ||
+    state.field(tableEditing, false) === false
+  )
+    return null;
+  const line = state.doc.lineAt(state.selection.main.head);
+  const prefix = draftPrefix.exec(line.text)?.[0];
+  if (prefix === undefined) return null;
+  for (
+    let node: MarkdownNode | null = syntaxTree(state).resolve(
+      line.from + prefix.length,
+      1,
+    );
+    node;
+    node = node.parent
+  )
+    if (codeNodes.has(node.name)) return null;
+  return { line, prefix };
+}
+
+type Region = {
+  from: number;
+  to: number;
+  rows: string[][];
+  alignments: Alignment[];
+  prefixes: string[];
+  columns: number;
+  row: number;
+  col: number;
+};
+
+function regionAtCursor(state: EditorState): Region | null {
+  const { doc } = state;
+  const head = state.selection.main.head;
+  const table = tableAtCursor(state);
+  if (table) {
+    const currentLine = doc.lineAt(head).number;
+    const current = rowAt(doc, table, currentLine);
+    if (!current) return null;
+    return {
+      from: table.from,
+      to: table.to,
+      ...tableContent(doc, table),
+      row: Math.max(0, currentLine - doc.lineAt(table.from).number - 1),
+      col: columnAt(rowCells(doc, current), head),
+    };
+  }
+  const draft = draftAtCursor(state);
+  if (!draft) return null;
+  const from = draft.line.from + draft.prefix.length;
+  const cells = splitCells(draft.line.text.slice(draft.prefix.length), from);
+  return {
+    from,
+    to: draft.line.to,
+    rows: [cells.map((cell) => cell.value)],
+    alignments: [],
+    prefixes: [draft.prefix],
+    columns: cells.length,
+    row: 0,
+    col: columnAt(cells, head),
+  };
+}
+
 type Mutation =
+  | 'next'
+  | 'previous'
+  | 'row'
   | 'format'
   | 'insert-row'
+  | 'insert-row-above'
   | 'delete-row'
   | 'insert-column'
+  | 'insert-column-left'
   | 'delete-column'
   | 'move-row-up'
   | 'move-row-down'
@@ -256,24 +339,42 @@ type Mutation =
 function mutate(kind: Mutation): Command {
   return (view) => {
     const { state } = view;
-    const table = tableAtCursor(state);
-    if (!table || state.readOnly) return false;
+    const region = state.readOnly ? null : regionAtCursor(state);
+    if (!region) return false;
     const { doc } = state;
-    const currentLine = doc.lineAt(state.selection.main.head).number;
-    const firstLine = doc.lineAt(table.from).number;
-    const current = rowAt(doc, table, currentLine);
-    if (!current) return false;
-    const {
-      rows,
-      alignments,
-      prefixes,
-      columns: previousColumns,
-    } = tableContent(doc, table);
-    let columns = previousColumns;
-    let row = Math.max(0, currentLine - firstLine - 1);
-    let col = columnAt(rowCells(doc, current), state.selection.main.head);
-    const limit = maxBodyLength - (doc.length - (table.to - table.from));
-    if (kind.startsWith('align-')) {
+    const { rows, alignments, prefixes } = region;
+    let { columns, row, col } = region;
+    const limit = maxBodyLength - (doc.length - (region.to - region.from));
+    const addColumn = (at: number) => {
+      if ((rows.length + 1) * (columns + 1) * 6 > limit) return false;
+      while (alignments.length < columns) alignments.push('none');
+      alignments.splice(at, 0, 'none');
+      for (const cells of rows) {
+        while (cells.length < columns) cells.push('');
+        cells.splice(at, 0, '');
+      }
+      columns++;
+      return true;
+    };
+    if (kind === 'next') {
+      if (++col >= columns) {
+        if (row === 0) {
+          if (!addColumn(columns)) return true;
+        } else {
+          col = 0;
+          if (++row >= rows.length) rows.push([]);
+        }
+      }
+    } else if (kind === 'previous') {
+      if (--col < 0) {
+        col = row > 0 ? columns - 1 : 0;
+        if (row > 0) row--;
+      }
+    } else if (kind === 'row') {
+      // Enter starts the next row from its first cell, ready to fill it in.
+      col = 0;
+      if (++row >= rows.length) rows.push([]);
+    } else if (kind.startsWith('align-')) {
       alignments[col] = kind.slice(6) as Alignment;
     } else if (kind === 'insert-row') {
       rows.splice(++row, 0, []);
@@ -286,15 +387,19 @@ function mutate(kind: Mutation): Command {
       if (row < 1 || next < 1 || next >= rows.length) return true;
       [rows[row], rows[next]] = [rows[next], rows[row]];
       row = next;
+    } else if (kind === 'insert-row-above') {
+      // Nothing goes above the header; the new row then opens below it.
+      rows.splice(Math.max(1, row), 0, []);
+      row = Math.max(1, row);
+    } else if (kind === 'insert-column-left') {
+      if (!addColumn(col)) return true;
+    } else if (kind === 'insert-column') {
+      if (!addColumn(col + 1)) return true;
+      col++;
     } else if (kind !== 'format') {
       if ((rows.length + 1) * (columns + 1) * 6 > limit) return true;
       while (alignments.length < columns) alignments.push('none');
-      if (kind === 'insert-column') {
-        alignments.splice(col + 1, 0, 'none');
-        for (const cells of rows) cells.splice(col + 1, 0, '');
-        col++;
-        columns++;
-      } else if (kind === 'delete-column') {
+      if (kind === 'delete-column') {
         if (columns <= 1) return true;
         alignments.splice(col, 1);
         for (const cells of rows) cells.splice(col, 1);
@@ -318,7 +423,7 @@ function mutate(kind: Mutation): Command {
     const lineIndex = row > 0 ? row + 1 : 0;
     const offset = result.fullLines
       .slice(0, lineIndex)
-      .reduce((sum, line) => sum + line.length + 1, table.from);
+      .reduce((sum, line) => sum + line.length + 1, region.from);
     const cell = splitCells(
       result.lines[lineIndex],
       offset +
@@ -327,9 +432,9 @@ function mutate(kind: Mutation): Command {
     )[col];
     const selection = EditorSelection.range(cell.from, cell.to);
     const changes =
-      result.text === doc.sliceString(table.from, table.to)
+      result.text === doc.sliceString(region.from, region.to)
         ? undefined
-        : { from: table.from, to: table.to, insert: result.text };
+        : { from: region.from, to: region.to, insert: result.text };
     view.dispatch({
       changes,
       selection,
@@ -379,11 +484,20 @@ const formatAll: Command = (view) => {
   return !!changes.length;
 };
 
+// Read-only notes can still move between cells; they just don't reformat.
+const either =
+  (first: Command, second: Command): Command =>
+  (view) =>
+    first(view) || second(view);
+
 export const tableCommands = {
   'table-editor:select-cell': navigate('select'),
-  'table-editor:next-cell': navigate('next'),
-  'table-editor:previous-cell': navigate('previous'),
-  'table-editor:next-row': navigate('row'),
+  'table-editor:next-cell': either(mutate('next'), navigate('next')),
+  'table-editor:previous-cell': either(
+    mutate('previous'),
+    navigate('previous'),
+  ),
+  'table-editor:next-row': either(mutate('row'), navigate('row')),
   'table-editor:escape': escape,
   'table-editor:move-left': navigate('left'),
   'table-editor:move-right': navigate('right'),
@@ -396,8 +510,10 @@ export const tableCommands = {
   'table-editor:align-right': mutate('align-right'),
   'table-editor:align-none': mutate('align-none'),
   'table-editor:insert-row': mutate('insert-row'),
+  'table-editor:insert-row-above': mutate('insert-row-above'),
   'table-editor:delete-row': mutate('delete-row'),
   'table-editor:insert-column': mutate('insert-column'),
+  'table-editor:insert-column-left': mutate('insert-column-left'),
   'table-editor:delete-column': mutate('delete-column'),
   'table-editor:move-row-up': mutate('move-row-up'),
   'table-editor:move-row-down': mutate('move-row-down'),

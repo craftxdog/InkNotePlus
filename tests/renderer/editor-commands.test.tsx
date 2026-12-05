@@ -130,7 +130,7 @@ it('handles real shortcut events and ignores repeated keydown while the key is h
   }
 });
 
-it('moves across table cells and appends a row instead of indenting the table', () => {
+it('moves across table cells, realigns the pipes and appends a row instead of indenting the table', () => {
   const doc = '> | a | b |\n> |---|---|\n> | c | d |';
   const view = editor(doc, { anchor: doc.indexOf('c') });
   tab(view);
@@ -149,8 +149,9 @@ it('moves across table cells and appends a row instead of indenting the table', 
   ).toBe('c');
   tab(view);
   tab(view);
-  expect(view.state.doc.toString()).toBe(doc + '\n> |   |   |');
-  expect(view.state.selection.main.head).toBeGreaterThan(doc.length);
+  const aligned = '> | a   | b   |\n> | --- | --- |\n> | c   | d   |';
+  expect(view.state.doc.toString()).toBe(aligned + '\n> |     |     |');
+  expect(view.state.selection.main.head).toBeGreaterThan(aligned.length);
 });
 
 it('aligns and moves table columns with their escaped Markdown and keeps the quote prefix', () => {

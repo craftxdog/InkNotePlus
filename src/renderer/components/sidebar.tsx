@@ -16,7 +16,13 @@ import { useWorkspace } from '../state/workspace-context';
 import type { Navigation } from '../state/workspace-types';
 import { IconButton } from './icon-button';
 import { tagColor, tagColorStyle } from './tag-badge';
-import { NotebookTree, NotebookBreadcrumbs } from './notebook-tree';
+import {
+  NotebookTree,
+  NotebookBreadcrumbs,
+  NotebookDetailButton,
+} from './notebook-tree';
+import { inboxLabel } from '../../shared/library';
+import { unfiledScope } from '../../shared/ipc';
 import { UiSlot } from '../extensions/ui-slots';
 import { matchesNotebook } from '../notebooks/notebook-hierarchy';
 import { statusLabels, statusIcons } from './note-status';
@@ -29,6 +35,7 @@ function UnfiledDropTarget({ children }: { children: ReactNode }) {
   const [over, setOver] = useState(false);
   return (
     <div
+      className="inbox-row"
       data-note-drop-target=""
       data-drop={over ? 'inside' : undefined}
       onDragOver={(event) => {
@@ -62,6 +69,7 @@ export function Sidebar({
 }) {
   const library = useWorkspace((state) => state.library);
   const scope = useWorkspace((state) => state.preferences.notebookScopeId);
+  const focusNotebook = useWorkspace((state) => state.focusNotebook);
   const counts = useWorkspace((state) => state.preferences.showNoteCounts);
   const [tagSearch, setTagSearch] = useState<string | null>(null);
   const [notebookSearch, setNotebookSearch] = useState<string | null>(null);
@@ -196,15 +204,22 @@ export function Sidebar({
               />
             </div>
           )}
-          {!scope && matchesNotebook('Sin notebook', notebookSearch ?? '') && (
+          {!scope && matchesNotebook(inboxLabel, notebookSearch ?? '') && (
             <UnfiledDropTarget>
               {row(
-                'Sin notebook',
+                inboxLabel,
                 Inbox,
-                { type: 'notebook', id: 'unfiled' },
+                { type: 'notebook', id: unfiledScope },
                 library.unfiled,
                 'navigation-item--notebook',
               )}
+              <NotebookDetailButton
+                name={inboxLabel}
+                onOpen={() => {
+                  void focusNotebook(unfiledScope);
+                  onNavigate();
+                }}
+              />
             </UnfiledDropTarget>
           )}
           <NotebookTree

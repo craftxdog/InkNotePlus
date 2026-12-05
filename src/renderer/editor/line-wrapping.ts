@@ -11,6 +11,7 @@ import type { LineWrapping } from '../../shared/preferences';
 
 // Inkdrop 6.2: Off, All Lines, Prose Only and Unwrap at Cursor.
 // https://forum.inkdrop.app/t/inkdrop-desktop-v6-2-0/5603
+// Table rows never wrap, so their pipes stay lined up in every mode.
 export function unwrappedBlocks(
   state: EditorState,
   mode: LineWrapping,
@@ -18,17 +19,19 @@ export function unwrappedBlocks(
   to = state.doc.length,
 ) {
   const blocks: Array<{ from: number; to: number }> = [];
-  if (mode !== 'prose' && mode !== 'cursor') return blocks;
+  if (mode === 'off') return blocks;
   syntaxTree(state).iterate({
     from,
     to,
     enter(node) {
       if (!['FencedCode', 'CodeBlock', 'Table'].includes(node.name)) return;
       if (
+        node.name === 'Table' ||
         mode === 'prose' ||
-        state.selection.ranges.some(
-          (range) => range.from >= node.from && range.to <= node.to,
-        )
+        (mode === 'cursor' &&
+          state.selection.ranges.some(
+            (range) => range.from >= node.from && range.to <= node.to,
+          ))
       )
         blocks.push({ from: node.from, to: node.to });
       return false;
@@ -39,7 +42,6 @@ export function unwrappedBlocks(
 
 export function lineWrappingExtension(mode: LineWrapping) {
   if (mode === 'off') return [];
-  if (mode === 'all') return [EditorView.lineWrapping];
   const decorate = (view: EditorView) => {
     const lines = new Set<number>();
     for (const visible of view.visibleRanges) {

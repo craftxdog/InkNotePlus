@@ -80,11 +80,11 @@ it('searches collapsed subnotebooks without changing saved expansion or navigati
   fireEvent.change(input, { target: { value: 'proyectos' } });
   expect(screen.getByText('Proyectos')).toBeTruthy();
   expect(screen.getByText('Trabajo')).toBeTruthy();
-  expect(within(section).queryByText('Sin notebook')).toBeNull();
+  expect(within(section).queryByText('Inbox')).toBeNull();
   expect(store.getState().preferences.expandedNotebookIds).toEqual([]);
   expect(store.getState().navigation).toEqual({ type: 'all' });
-  fireEvent.change(input, { target: { value: 'Sin notebook' } });
-  expect(within(section).getByText('Sin notebook')).toBeTruthy();
+  fireEvent.change(input, { target: { value: 'Inbox' } });
+  expect(within(section).getByText('Inbox')).toBeTruthy();
   expect(screen.queryByRole('status')).toBeNull();
   fireEvent.change(input, { target: { value: 'missing' } });
   expect(screen.getByRole('status').textContent).toContain(
@@ -95,5 +95,17 @@ it('searches collapsed subnotebooks without changing saved expansion or navigati
   expect(document.activeElement).toBe(
     screen.getByRole('button', { name: 'Filtrar notebooks' }),
   );
-  expect(screen.getByText('Sin notebook')).toBeTruthy();
+  expect(screen.getByText('Inbox')).toBeTruthy();
+});
+
+it('opens Inbox in Detail like any notebook, with its breadcrumb', async () => {
+  const store = mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Detail de Inbox' }));
+  await waitFor(() =>
+    expect(store.getState().preferences.notebookScopeId).toBe('unfiled'),
+  );
+  const path = await screen.findByRole('navigation', {
+    name: 'Ruta del notebook',
+  });
+  expect(within(path).getByText('Inbox')).toBeTruthy();
 });

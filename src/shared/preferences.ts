@@ -1,7 +1,16 @@
 import { pluginNameSchema } from './plugins';
-import { aiProviderSchema, defaultAiModels } from './ai';
+import {
+  aiProviderChoiceSchema,
+  compatibleProviderSchema,
+  defaultAiModels,
+} from './ai';
 import { z } from './validation';
-import { appErrorSchema, noteSortSchema } from './ipc';
+import {
+  appErrorSchema,
+  noteSortSchema,
+  notebookScopeSchema,
+  unfiledScope,
+} from './ipc';
 import { keybindingsSchema, keystrokeSchema } from './keybindings';
 import { tagNameSchema } from './tags';
 
@@ -39,10 +48,25 @@ const fields = {
   globalQuickNoteShortcut: keystrokeSchema,
   trayEnabled: z.boolean(),
   aiEnabled: z.boolean(),
-  aiProvider: aiProviderSchema,
+  aiProvider: aiProviderChoiceSchema,
+  aiCompatibleProviders: z.array(compatibleProviderSchema).max(10),
+  // Inkdrop appends every provider call to ai.log; on by default.
+  aiLogging: z.boolean(),
   aiModel: z.string().max(200),
   aiBaseUrl: z.string().max(2048),
-  aiSuggestMode: z.enum(['manual', 'auto']),
+  // Inkdrop's next edit suggestions: Automatic, Manual (Alt+\) or Disabled.
+  aiSuggestMode: z.enum(['manual', 'auto', 'disabled']),
+  // The user's own assistant actions, next to the presets, like Inkdrop.
+  aiCustomPrompts: z
+    .array(
+      z
+        .object({
+          label: z.string().trim().min(1).max(60),
+          instruction: z.string().trim().min(1).max(2000),
+        })
+        .strict(),
+    )
+    .max(20),
   syncProxy: z.string().max(300),
   remoteImages: z.enum(['blocked', 'allowed']),
   remoteImageNotes: z.array(z.uuid()).max(1000),
@@ -63,7 +87,7 @@ const fields = {
   editorModeSwitchPlacement: z.enum(['top', 'side']),
   splitRatio: z.number().int().min(20).max(80),
   defaultNotebookId: z.uuid().nullable(),
-  notebookScopeId: z.uuid().nullable(),
+  notebookScopeId: notebookScopeSchema.nullable(),
   expandedNotebookIds: z.array(z.uuid()).max(1000),
   showNoteCounts: z.boolean(),
   noteSort: noteSortSchema,
@@ -100,9 +124,12 @@ export const defaultPreferences: Preferences = {
   trayEnabled: false,
   aiEnabled: false,
   aiProvider: 'anthropic',
+  aiCompatibleProviders: [],
+  aiLogging: true,
   aiModel: defaultAiModels.anthropic,
   aiBaseUrl: '',
   aiSuggestMode: 'manual',
+  aiCustomPrompts: [],
   syncProxy: '',
   remoteImages: 'blocked',
   remoteImageNotes: [],
@@ -178,7 +205,11 @@ export function pruneNotebookPreferences(
   const patch: PreferencesPatch = {};
   if (preferences.defaultNotebookId && missing(preferences.defaultNotebookId))
     patch.defaultNotebookId = null;
-  if (preferences.notebookScopeId && missing(preferences.notebookScopeId))
+  if (
+    preferences.notebookScopeId &&
+    preferences.notebookScopeId !== unfiledScope &&
+    missing(preferences.notebookScopeId)
+  )
     patch.notebookScopeId = null;
   const expanded = preferences.expandedNotebookIds.filter((id) => !missing(id));
   if (expanded.length !== preferences.expandedNotebookIds.length)

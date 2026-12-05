@@ -32,11 +32,13 @@ export async function completeWithAnthropic(options: {
   apiKey: string;
   prompt: AiPrompt;
   signal?: AbortSignal;
+  fetch?: typeof fetch;
 }) {
   const client = new Anthropic({
     apiKey: options.apiKey,
     timeout: 120_000,
     maxRetries: 1,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
   });
   try {
     const response = await client.beta.messages.create(
@@ -51,14 +53,23 @@ export async function completeWithAnthropic(options: {
   } catch (error) {
     if (error instanceof Anthropic.APIUserAbortError)
       throw new AiProviderError('cancelled');
+    if (error instanceof AiProviderError) throw error;
+    if (!(error instanceof Anthropic.APIError))
+      throw new AiProviderError('failed');
+    const status = error.status;
     if (
       error instanceof Anthropic.AuthenticationError ||
       error instanceof Anthropic.PermissionDeniedError
     )
-      throw new AiProviderError('auth');
+      throw new AiProviderError('auth', status);
     if (error instanceof Anthropic.RateLimitError)
-      throw new AiProviderError('rate_limit');
-    if (error instanceof AiProviderError) throw error;
-    throw new AiProviderError('failed');
+      throw new AiProviderError('rate_limit', status);
+    // A key that isn't scoped to a workspace can't be used on its own.
+    if (status === 400 && /not scoped to a workspace/i.test(error.message))
+      throw new AiProviderError('auth', status);
+    // Anthropic answers 400 when the account has no credit left.
+    if (status === 400 && /credit balance/i.test(error.message))
+      throw new AiProviderError('billing', status);
+    throw new AiProviderError('failed', status);
   }
 }

@@ -93,7 +93,8 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       onChange: () => () => {},
     },
     ai: {
-      status: async () => success({ hasKey: false, persisted: true }),
+      status: async () =>
+        success({ hasKey: false, persisted: true, fromEnvironment: false }),
       setKey: async () => failure('unavailable'),
       clearKey: async () => failure('unavailable'),
       run: async () => success({ status: 'disabled' as const }),
@@ -104,6 +105,10 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       status: async () => success(false),
       setToken: async () => success(true),
       clearToken: async () => success(false),
+      connect: async () => success({ status: 'not_configured' as const }),
+      connectWait: async () => success({ status: 'cancelled' as const }),
+      connectCancel: async () => success(true),
+      account: async () => success(null),
     },
     localApi: {
       status: async () => failure('unavailable'),

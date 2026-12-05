@@ -36,6 +36,8 @@ import { createAiService } from './main/ai/service';
 import { completeWithAnthropic } from './main/ai/anthropic-provider';
 import { completeWithCompatibleApi } from './main/ai/compatible-provider';
 import { fetchGithubSnippet } from './main/github-snippets';
+import { createGithubConnection } from './main/github-oauth';
+import { githubOAuthClientId } from './shared/github-snippet';
 import { registerAiHandlers } from './main/ipc/ai-handlers';
 import {
   createLocalApiController,
@@ -76,6 +78,8 @@ import { z } from './shared/validation';
 import { NOTE_LINK_CHANNEL } from './shared/external-link';
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import { appendFile } from 'node:fs/promises';
+import { createAiKeyring } from './main/ai/keyring';
 import started from 'electron-squirrel-startup';
 import { installCloseGuard } from './main/close-guard';
 import { claimSingleInstance, revealWindow } from './main/single-instance';
@@ -581,11 +585,21 @@ function initializeCoreModules(): Configuration {
           write: (value) => activeConfig.set(definition, value),
           encryption: systemEncryption,
         });
-      const aiKey = secret(coreConfig.aiSecret);
+      const settings = () => activeConfig.get(coreConfig.appearance);
+      const aiKeys = createAiKeyring(
+        secret(coreConfig.aiSecret),
+        process.env,
+        () => settings().aiProvider,
+      );
       const githubToken = secret(coreConfig.githubSecret);
+      const aiLog = path.join(app.getPath('userData'), 'ai.log');
       const service = createAiService({
-        getSettings: () => activeConfig.get(coreConfig.appearance),
-        getKey: aiKey.get,
+        getSettings: settings,
+        getKey: aiKeys.get,
+        log: (entry) =>
+          void appendFile(aiLog, `${JSON.stringify(entry)}\n`, {
+            mode: 0o600,
+          }).catch(() => {}),
         complete: ({ provider, model, baseUrl, apiKey, prompt, signal }) =>
           provider === 'anthropic'
             ? completeWithAnthropic({
@@ -607,11 +621,17 @@ function initializeCoreModules(): Configuration {
       aiHandlers = registerAiHandlers({
         ipc: ipcMain,
         getMainWebContents: () => mainWindow?.webContents ?? null,
-        aiKey,
+        aiKeys,
         githubToken,
         run: service.run,
         cancel: service.cancel,
         snippet: (url) => fetchGithubSnippet(url, githubToken.get()),
+        github: createGithubConnection({
+          clientId:
+            process.env.INKNOTE_GITHUB_CLIENT_ID?.trim() || githubOAuthClientId,
+          token: githubToken,
+          openExternal: (url) => shell.openExternal(url),
+        }),
       });
     },
     deactivate() {

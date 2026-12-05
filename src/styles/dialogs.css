@@ -308,6 +308,47 @@
     color: var(--muted-text-color);
     font-size: var(--small);
   }
+  .ai-custom-prompt {
+    display: inline-flex;
+  }
+  .ai-custom-prompt > .button:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .ai-custom-prompt-remove {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    padding-inline: var(--6px);
+  }
+  .settings-error {
+    margin: 0;
+    color: var(--color-red-500, #dc2626);
+    font-size: var(--small);
+  }
+  .github-device-code {
+    display: grid;
+    gap: var(--8px);
+  }
+  .github-device-code p {
+    margin: 0;
+  }
+  .github-user-code {
+    justify-self: start;
+    padding: var(--6px) var(--12px);
+    border: 1px solid var(--border-color);
+    border-radius: var(--5px);
+    font-family: var(--editor-font-family, ui-monospace, monospace);
+    font-size: 1.4em;
+    letter-spacing: 0.15em;
+  }
+  .github-account {
+    align-items: center;
+  }
+  .github-token summary {
+    cursor: pointer;
+    color: var(--muted-text-color);
+    font-size: var(--small);
+  }
   .transfer-actions {
     display: flex;
     flex-wrap: wrap;

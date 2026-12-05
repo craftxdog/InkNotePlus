@@ -18,8 +18,13 @@ import {
   type ManageTrashInput,
   type NoteSort,
   type Result,
+  unfiledScope,
 } from '../../shared/ipc';
 import { maxNoteTags, type UpdateTagInput } from '../../shared/tags';
+
+// Inbox has no notebook of its own: new notes and notebooks go to the top.
+const notebookOfScope = (scope: string | null) =>
+  scope === unfiledScope ? null : scope;
 import type {
   MoveNotebookInput,
   NoteMetadata,
@@ -42,7 +47,11 @@ export function matchesNavigation(
     }
     return false;
   };
-  if (preferences.notebookScopeId && !belongsTo(preferences.notebookScopeId))
+  const scope = preferences.notebookScopeId;
+  if (
+    scope &&
+    (scope === unfiledScope ? metadata.notebookId !== null : !belongsTo(scope))
+  )
     return false;
   const unfinished = !['completed', 'dropped'].includes(metadata.status);
   switch (navigation.type) {
@@ -218,7 +227,9 @@ export function createLibraryActions(
       set({
         notebookDialogOpen,
         notebookDialogParentId:
-          parentId === undefined ? get().preferences.notebookScopeId : parentId,
+          parentId === undefined
+            ? notebookOfScope(get().preferences.notebookScopeId)
+            : parentId,
       });
     },
     async refreshLibrary() {
@@ -263,7 +274,12 @@ export function createLibraryActions(
       await get().refreshNotes();
     },
     async focusNotebook(id: string | null) {
-      if (id && !get().library.notebooks.some((book) => book.id === id)) return;
+      if (
+        id &&
+        id !== unfiledScope &&
+        !get().library.notebooks.some((book) => book.id === id)
+      )
+        return;
       set({
         navigation: { type: 'all' },
         searchQuery: '',
@@ -394,7 +410,11 @@ export function metadataForNewNote(
   const metadata = {
     ...defaultNoteMetadata,
     notebookId:
-      preferences?.notebookScopeId ?? preferences?.defaultNotebookId ?? null,
+      preferences?.notebookScopeId === unfiledScope
+        ? null
+        : (preferences?.notebookScopeId ??
+          preferences?.defaultNotebookId ??
+          null),
     ...(navigation.type === 'notebook'
       ? { notebookId: navigation.id === 'unfiled' ? null : navigation.id }
       : {}),

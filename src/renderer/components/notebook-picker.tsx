@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import type { Notebook } from '../../shared/library';
+import { inboxLabel, type Notebook } from '../../shared/library';
 import { NotebookIcon } from './notebook-icon';
 import { useNativePopover } from './use-native-popover';
 import {
@@ -37,7 +37,7 @@ export function NotebookPicker({
   const anchor = `--notebook-${id.replace(/[^a-z0-9_-]/gi, '')}`;
   const entries = useMemo(() => notebookTree(notebooks), [notebooks]);
   const selected = entries.find((entry) => entry.notebook.id === value);
-  const label = selected?.notebook.name ?? 'Sin notebook';
+  const label = selected?.notebook.name ?? inboxLabel;
   const close = (restoreFocus: boolean) => {
     setOpen(false);
     if (restoreFocus) trigger.current?.focus({ preventScroll: true });
@@ -113,12 +113,12 @@ function NotebookMenu({
     value,
   );
   const choices = [
-    ...(matchesNotebook('Sin notebook', query)
+    ...(matchesNotebook(inboxLabel, query)
       ? [
           {
             id: null,
-            name: 'Sin notebook',
-            path: 'Sin notebook',
+            name: inboxLabel,
+            path: inboxLabel,
             depth: 0,
             icon: 'inbox' as const,
           },

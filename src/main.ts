@@ -191,6 +191,17 @@ const noteLinks = createNoteLinkRouter({
   reveal: showMainWindow,
 });
 
+// `pnpm start` shares the profile with the installed app. While that one is
+// open the development process hands over and closes; without this warning it
+// would look as if nothing happened.
+function warnDevelopmentLocked() {
+  if (app.isPackaged) return;
+  const message =
+    'InkNote ya está abierto (por ejemplo, la app instalada) y usa el mismo perfil. Ciérralo y vuelve a ejecutar pnpm start.';
+  console.error(`\n${message}\n`);
+  dialog.showErrorBox('InkNote ya está abierto', message);
+}
+
 // `InkNote --mcp-stdio` is launched by MCP clients such as Claude Desktop. It
 // opens no window and takes no instance lock: it only bridges stdin/stdout to
 // the local server of the open app.
@@ -198,11 +209,15 @@ const mcpStdio = process.argv.includes('--mcp-stdio');
 if (mcpStdio) app.dock?.hide();
 const isPrimaryInstance =
   !mcpStdio &&
-  claimSingleInstance(app, (argv) => {
-    showMainWindow();
-    const link = noteLinkFromArgv(argv);
-    if (link) noteLinks.open(link);
-  });
+  claimSingleInstance(
+    app,
+    (argv) => {
+      showMainWindow();
+      const link = noteLinkFromArgv(argv);
+      if (link) noteLinks.open(link);
+    },
+    warnDevelopmentLocked,
+  );
 
 // macOS delivers links through this event, even before the app is ready.
 app.on('open-url', (event, url) => {

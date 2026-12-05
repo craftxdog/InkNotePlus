@@ -7,9 +7,8 @@ import { runNativeCheck } from './smoke-editor-layout.mjs';
 // across the blocks that used to drift: nested lists, tables, code, diagrams,
 // images, quotes and alerts. Each short block is put on the reading row of the
 // pane that drives the scroll; the other pane must show it on the same row.
-// Between two list items the preview has more margin than the editor, so a
-// reading row that falls in that gap may differ by a few pixels.
-const tolerance = 10;
+// Font metrics differ between platforms by a few pixels.
+const tolerance = 8;
 
 function png(width, height) {
   const table = Array.from({ length: 256 }, (_, n) => {
@@ -172,6 +171,7 @@ export async function verifyScrollAlignment({ page }) {
     const count = await page.evaluate(() => window.__alignment.blocks().length);
     assert.ok(count > 40, `Expected many short blocks, found ${count}`);
     const failures = [];
+    let worst = 0;
     for (const driver of ['editor', 'preview']) {
       for (let index = 0; index < count; index++) {
         await page.evaluate(
@@ -191,7 +191,9 @@ export async function verifyScrollAlignment({ page }) {
                 : element.getBoundingClientRect().top -
                   preview.getBoundingClientRect().top +
                   preview.scrollTop;
-            pane.scrollTop = top - reading(pane);
+            // A few pixels into the block's first row, so rounding of the
+            // scroll position never leaves the reading row on the row above.
+            pane.scrollTop = top - reading(pane) + 3;
           },
           driver,
           index,
@@ -213,7 +215,9 @@ export async function verifyScrollAlignment({ page }) {
                 : element.getBoundingClientRect().top -
                   preview.getBoundingClientRect().top +
                   preview.scrollTop;
-            pane.scrollTop = top - reading(pane);
+            // A few pixels into the block's first row, so rounding of the
+            // scroll position never leaves the reading row on the row above.
+            pane.scrollTop = top - reading(pane) + 3;
           },
           driver,
           index,
@@ -240,12 +244,13 @@ export async function verifyScrollAlignment({ page }) {
           driver,
           index,
         );
+        if (result.onRow) worst = Math.max(worst, Math.abs(result.delta));
         if (result.onRow && Math.abs(result.delta) > tolerance)
           failures.push({ driver, ...result });
       }
     }
     console.log(
-      `Scroll alignment: ${count} blocks in each direction, ${failures.length} off by more than ${tolerance}px.`,
+      `Scroll alignment: ${count} blocks in each direction, largest offset ${worst.toFixed(1)}px, ${failures.length} off by more than ${tolerance}px.`,
     );
     assert.deepEqual(
       failures,

@@ -28,6 +28,12 @@ export const shortcutCommands = [
     id: 'core:open-note-in-window',
     label: 'Abrir la nota en una ventana nueva',
     scope: 'app',
+    key: '',
+  },
+  {
+    id: 'core:new-note-in-separate-window',
+    label: 'Nueva nota en una ventana aparte',
+    scope: 'app',
     key: 'Mod-Shift-n',
   },
   {

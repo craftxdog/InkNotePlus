@@ -1,26 +1,24 @@
 import { useId, useState } from 'react';
 import { TagBadge } from './tag-badge';
+import { fuzzyScore } from '../fuzzy';
 
-// Suggestions for the typed text: names starting with it first, then names
-// containing it, alphabetically within each group. Case is ignored.
+// Suggestions for the typed text, with Telescope's fuzzy matching as in
+// Inkdrop v6: best matches first, alphabetically on ties.
 export function tagSuggestions(
   known: readonly string[],
   applied: readonly string[],
   query: string,
 ) {
-  const needle = query.trim().toLocaleLowerCase();
-  const order = (name: string) =>
-    name.toLocaleLowerCase().startsWith(needle) ? 0 : 1;
   return known
-    .filter(
-      (name) =>
-        !applied.includes(name) && name.toLocaleLowerCase().includes(needle),
-    )
+    .filter((name) => !applied.includes(name))
+    .map((name) => ({ name, score: fuzzyScore(name, query) }))
+    .filter(({ score }) => Number.isFinite(score))
     .sort(
       (a, b) =>
-        order(a) - order(b) ||
-        a.localeCompare(b, undefined, { sensitivity: 'base' }),
-    );
+        a.score - b.score ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+    )
+    .map(({ name }) => name);
 }
 
 /**

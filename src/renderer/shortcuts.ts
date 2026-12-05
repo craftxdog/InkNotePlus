@@ -18,6 +18,7 @@ import { editorCommands } from './editor/editor-commands';
 import { requestAiSuggestion } from './editor/ai-suggestion';
 import { linkAtCursor } from './editor/text-commands';
 import { copyText } from './editor/clipboard';
+import { metadataForNewNote } from './state/library-actions';
 import { linkedNoteId, noteMarkdownLink } from '../shared/note-link';
 import { markdownTabKeys } from '../shared/editor-keybindings';
 
@@ -138,6 +139,15 @@ export function executeShortcut(
     case 'inknote:import-apple-notes':
       if (state.platform !== 'darwin') return false;
       void state.importNotes('apple-notes');
+      return true;
+    case 'core:new-note-in-separate-window':
+      void state.openNoteWindow(null, {
+        notebookId: metadataForNewNote(
+          state.navigation,
+          state.preferences,
+          state.tagFilter,
+        ).notebookId,
+      });
       return true;
     case 'core:open-note-in-window':
       if (!state.activeNoteId || state.navigation.type === 'trash')

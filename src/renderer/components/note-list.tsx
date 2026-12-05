@@ -12,6 +12,8 @@ import {
   SquarePen,
   Search,
   Pin,
+  ArrowDown,
+  ArrowUp,
   ListFilter,
   ClipboardCheck,
   Filter,
@@ -139,6 +141,13 @@ export function NoteList({
   const sort = useWorkspace((state) => state.preferences.noteSort);
   const setSort = useWorkspace((state) => state.setNoteSort);
   const [sortField, sortDirection] = sort.split('-');
+  // Inkdrop v6 shows the order as text under the search bar.
+  const sortLabel =
+    sortFields.find(([field]) => field === sortField)?.[1] ?? sortFields[0][1];
+  const directionLabel =
+    sortDirections.find(([direction]) => direction === sortDirection)?.[1] ??
+    sortDirections[1][1];
+  const DirectionIcon = sortDirection === 'asc' ? ArrowUp : ArrowDown;
   return (
     <section className="pane pane--note-list" aria-labelledby="note-list-title">
       <header className="note-list-header window-drag-region">
@@ -170,9 +179,15 @@ export function NoteList({
       </header>
       <div className="note-list-search">
         <NoteSearch />
+      </div>
+      <div className="note-list-sortbar">
         <details className="sort-menu">
-          <summary title="Ordenar notas" aria-label="Ordenar notas">
-            <ListFilter size={17} />
+          <summary
+            aria-label={`Ordenar notas: ${sortLabel}, ${directionLabel.toLowerCase()}`}
+          >
+            <ListFilter size={14} aria-hidden="true" />
+            <span>{sortLabel}</span>
+            <DirectionIcon size={13} aria-hidden="true" />
           </summary>
           <div className="popover">
             {sortFields.map(([field, label]) => (

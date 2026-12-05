@@ -2,7 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './renderer/app';
-import { noteWindowTarget } from './renderer/state/note-window';
+import {
+  noteWindowNotebook,
+  noteWindowTarget,
+} from './renderer/state/note-window';
 import { createWorkspaceStore } from './renderer/state/workspace-store';
 import {
   readWorkspaceSession,
@@ -17,6 +20,7 @@ const store = createWorkspaceStore(
   window.inkNote,
   noteWindow ? undefined : readWorkspaceSession(sessionStorage),
   noteWindow,
+  noteWindowNotebook(location.search),
 );
 const stopSession = store.subscribe((state, previous) => {
   if (

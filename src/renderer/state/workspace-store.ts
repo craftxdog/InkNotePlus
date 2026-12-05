@@ -50,6 +50,7 @@ export function createWorkspaceStore(
   api: InkNoteApi,
   initialSession?: WorkspaceSession,
   noteWindow: NoteWindowTarget | null = null,
+  newNoteNotebook: string | null = null,
 ) {
   let requestId = 0;
   let restoringNoteId = initialSession?.activeNoteId ?? null;
@@ -569,7 +570,10 @@ export function createWorkspaceStore(
       searchGlobal: initialSession?.searchGlobal ?? false,
       sidebarDrawerOpen: false,
       noteWindow,
-      openNoteWindow: (noteId) => api.openNoteWindow(noteId),
+      openNoteWindow: (noteId, options) =>
+        options
+          ? api.openNoteWindow(noteId, options)
+          : api.openNoteWindow(noteId),
       // A note window shows only its note, without the library panels.
       mainLayout: initialSession?.mainLayout ?? {
         sidebarVisible: !noteWindow,
@@ -793,7 +797,14 @@ export function createWorkspaceStore(
           if (noteWindow)
             void initialLoad.then(async () => {
               if (currentGeneration !== generation) return;
-              if (noteWindow === 'new') return get().createNote();
+              if (noteWindow === 'new') {
+                // Inkdrop v6: the new note goes into the notebook it was made from.
+                if (newNoteNotebook)
+                  set({
+                    navigation: { type: 'notebook', id: newNoteNotebook },
+                  });
+                return get().createNote();
+              }
               const url = `inknote://note/${noteWindow}`;
               const opened = await get().openNoteLink(url);
               if (opened.ok && !opened.data) await get().openNoteLink(url);

@@ -31,6 +31,22 @@ import { resolveCodeLanguage } from './code-languages';
 import { parseCodeFenceMeta, type CodeFenceMeta } from './code-fence';
 import { copyText } from './clipboard';
 import { parseCssColor } from './css-color';
+import { languageLogo, type LanguageLogo } from './language-logos';
+
+function LogoIcon({ logo, size }: { logo: LanguageLogo; size: string }) {
+  return (
+    <svg
+      className="codeblock-logo"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill={logo.color}
+      aria-hidden="true"
+    >
+      <path d={logo.path} />
+    </svg>
+  );
+}
 
 // Lucide has no brand logos, so languages are grouped by what they describe.
 const codeIcons = {
@@ -211,7 +227,14 @@ export function FencedCodeBlock({
   const name = language?.replace(/^language-/, '');
   const description = resolveCodeLanguage(name ?? '');
   const family = codeFamily(name, description?.name);
-  const LanguageIcon = codeIcons[family];
+  const FamilyIcon = codeIcons[family];
+  const logo = languageLogo(name, description?.name);
+  const LanguageIcon = ({ size }: { size: string }) =>
+    logo ? (
+      <LogoIcon logo={logo} size={size} />
+    ) : (
+      <FamilyIcon size={size} aria-hidden="true" />
+    );
   const { title, filename, line, commit, url } = metadata;
   const hasMetadata = Object.keys(metadata).length > 0;
   const lineCount = Math.max(
@@ -230,8 +253,13 @@ export function FencedCodeBlock({
       {copyable && (
         <div className="codeblock-actions">
           {name && !hasMetadata && (
-            <span className="codeblock-badge" data-code-icon={family}>
-              <LanguageIcon size="1.1em" aria-hidden="true" />
+            <span
+              className="codeblock-badge"
+              data-code-icon={logo ? undefined : family}
+              data-language-logo={logo?.id}
+              title={logo?.title}
+            >
+              <LanguageIcon size="1.1em" />
               {name}
             </span>
           )}
@@ -245,7 +273,7 @@ export function FencedCodeBlock({
             role="img"
             aria-label={description?.name ?? name ?? 'Código'}
           >
-            <LanguageIcon size="1.25em" aria-hidden="true" />
+            <LanguageIcon size="1.25em" />
             {name && (
               <span className="codeblock-language" aria-hidden="true">
                 {name}

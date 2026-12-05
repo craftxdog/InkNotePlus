@@ -16,6 +16,7 @@ import { executeShortcut } from '../shortcuts';
 import { useWorkspace, useWorkspaceStore } from '../state/workspace-context';
 import { themeCatalog } from '../themes/catalog';
 import { Modal } from './modal';
+import { normalized, scoreWord } from '../fuzzy';
 
 interface PaletteAction {
   hint: string;
@@ -30,26 +31,6 @@ interface PaletteItem {
   enter: PaletteAction;
   mod?: PaletteAction;
   shift?: PaletteAction;
-}
-
-function normalized(text: string) {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase();
-}
-
-function scoreWord(text: string, word: string) {
-  const exact = text.indexOf(word);
-  if (exact >= 0) return exact / 100;
-  let index = -1;
-  let first = -1;
-  for (const letter of word) {
-    index = text.indexOf(letter, index + 1);
-    if (index < 0) return Infinity;
-    if (first < 0) first = index;
-  }
-  return 10 + index - first;
 }
 
 export function CommandPalette() {

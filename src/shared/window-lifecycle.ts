@@ -10,6 +10,11 @@ export const WINDOW_CHANNELS = {
 } as const;
 export const MENU_COMMAND_CHANNEL = 'menu:command';
 export const NOTE_WINDOW_CHANNEL = 'window:open-note';
+// A note id, null for a new note, or a new note in a given notebook.
+export const noteWindowInputSchema = z.union([
+  z.uuid().nullable(),
+  z.object({ noteId: z.null(), notebookId: z.uuid().nullable() }).strict(),
+]);
 export const noteWindowResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), data: z.boolean() }).strict(),
   z.object({ ok: z.literal(false), error: appErrorSchema }).strict(),

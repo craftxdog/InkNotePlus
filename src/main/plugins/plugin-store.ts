@@ -113,6 +113,10 @@ const readManifest = (root: string) => {
     version: String(parsed.version ?? '0.0.0').slice(0, 64),
     description: String(parsed.description ?? '').slice(0, 500),
     main: path.posix.extname(main) ? main : `${main}.js`,
+    configSchema:
+      parsed.configSchema && typeof parsed.configSchema === 'object'
+        ? (parsed.configSchema as Record<string, unknown>)
+        : {},
   };
 };
 
@@ -251,11 +255,7 @@ export function createPluginStore(userData: string) {
           !existsSync(path.join(folder, manifest.main))
         )
           return fail('No se encontró el archivo principal del plugin.');
-        try {
-          compileModules(folder);
-        } catch {
-          return fail('No se pudo preparar el código del plugin.');
-        }
+        compileModules(folder);
         try {
           await installDependencies(folder, dependencies);
         } catch (error) {
@@ -304,6 +304,7 @@ export function createPluginStore(userData: string) {
         root,
         main: manifest.main,
         styles: readStyles(root),
+        configSchema: manifest.configSchema,
         keymap: readKeymap(root),
       };
     },
@@ -315,6 +316,7 @@ export function createPluginStore(userData: string) {
         main: initFile,
         styles: [],
         keymap: [],
+        configSchema: {},
       };
     },
     ensureInit() {
@@ -356,10 +358,21 @@ function compileModules(root: string, relative = '') {
     const code = readFileSync(file, 'utf8');
     const babel = babelDirective.test(code);
     if (!babel && !moduleSyntax.test(code)) continue;
-    const output = transform(code, {
-      filePath: file,
-      transforms: babel ? ['imports', 'jsx'] : ['imports'],
-    }).code;
-    writeFileSync(file, output);
+    // ES modules may use JSX without "use babel"; a file that still does not
+    // compile (a test helper, say) stays as it is: it fails only if loaded.
+    const attempts: ('imports' | 'jsx')[][] = babel
+      ? [['imports', 'jsx']]
+      : [['imports'], ['imports', 'jsx']];
+    for (const transforms of attempts) {
+      try {
+        writeFileSync(
+          file,
+          transform(code, { filePath: file, transforms }).code,
+        );
+        break;
+      } catch {
+        // Try the next set of transforms, or leave the file.
+      }
+    }
   }
 }

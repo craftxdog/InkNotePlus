@@ -43,7 +43,7 @@ const blockedCommands = new Set<ShortcutCommand>([
   'window:reload',
 ]);
 
-const toDoc = (note: NoteProjection) => {
+export const toDoc = (note: NoteProjection) => {
   const metadata = note.metadata ?? defaultNoteMetadata;
   return {
     _id: `note:${note.id}`,

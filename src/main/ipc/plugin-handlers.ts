@@ -73,7 +73,19 @@ export function registerPluginHandlers(options: {
   );
   // Downloads from Inkdrop's catalog, installs npm dependencies, no scripts.
   handle(PLUGIN_CHANNELS.installFromCatalog, pluginNameSchema, async (name) => {
-    const { bytes, dependencies } = await options.registry.package(name);
+    let download: Awaited<ReturnType<PluginRegistry['package']>>;
+    try {
+      download = await options.registry.package(name);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'not_compatible')
+        return {
+          ok: false as const,
+          message:
+            'Este plugin es para Inkdrop 5 (CodeMirror 5) y no funciona en InkNote.',
+        };
+      throw error;
+    }
+    const { bytes, dependencies } = download;
     return store.installArchive(
       bytes,
       name,

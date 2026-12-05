@@ -5,9 +5,31 @@ import type { WorkspaceStoreApi } from '../state/workspace-store';
 import type { EditorRegistry } from './editor-registry';
 import { Disposable } from './event-kit';
 import type { createMarkdownRenderer } from './markdown-renderer';
-import { createPluginBroker } from './plugin-broker';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  UiRegistry,
+  uiLayouts,
+  type UiLayout,
+} from '../extensions/ui-registry';
+import { inkdropComponents } from './inkdrop-components';
+import { createPluginBroker, toDoc } from './plugin-broker';
 
 type Handler = (event: CommandEvent) => unknown;
+// Inkdrop 6 also takes `{ didDispatch, hiddenInCommandPalette }`.
+type CommandSpec =
+  | Handler
+  | { didDispatch: Handler; hiddenInCommandPalette?: boolean };
+type ComponentClass = ((props: never) => unknown) & {
+  displayName?: string;
+  name: string;
+};
+interface NoteQuery {
+  limit?: number;
+  skip?: number;
+}
+const maxQueryNotes = 5000;
+const strip = (prefix: string, value: unknown) =>
+  typeof value === 'string' ? value.replace(prefix, '') : '';
 type Target = EventTarget | string;
 interface Registration {
   plugin: string;
@@ -72,12 +94,18 @@ export interface PluginMenuAction {
  */
 export function createInkdropHost(options: {
   store: WorkspaceStoreApi;
-  api: Pick<InkNoteApi, 'notes' | 'library'>;
+  api: Pick<InkNoteApi, 'notes' | 'library' | 'setWindowOpacity'>;
   editors: EditorRegistry;
   renderer: ReturnType<typeof createMarkdownRenderer>;
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  ui?: UiRegistry;
 }) {
   const { store, editors, renderer } = options;
+  const ui = options.ui ?? new UiRegistry();
+  for (const [name, component] of Object.entries(inkdropComponents))
+    if (!ui.getComponentClass(name))
+      ui.registerClass('core.inkdrop', name, component as never);
+  const ownerOf = (plugin: string) => `plugin:${plugin}`;
   const commands = new Map<string, Registration[]>();
   const runners = new Map<string, () => void>();
   const defaults = new Map<string, unknown>();
@@ -151,12 +179,17 @@ export function createInkdropHost(options: {
   function addCommands(
     plugin: string,
     target: Target,
-    names: string | Record<string, Handler>,
-    handler?: Handler,
+    names: string | Record<string, CommandSpec>,
+    handler?: CommandSpec,
   ) {
     const map = typeof names === 'string' ? { [names]: handler! } : names;
     const added: Registration[] = [];
-    for (const [name, callback] of Object.entries(map)) {
+    const listed: string[] = [];
+    for (const [name, spec] of Object.entries(map)) {
+      const callback = typeof spec === 'function' ? spec : spec?.didDispatch;
+      if (typeof callback !== 'function') continue;
+      if (typeof spec === 'function' || !spec.hiddenInCommandPalette)
+        listed.push(name);
       const entry = { plugin, target, handler: callback };
       commands.set(name, [...(commands.get(name) ?? []), entry]);
       added.push(entry);
@@ -170,7 +203,7 @@ export function createInkdropHost(options: {
             run(command, element),
           ),
       );
-    store.getState().addPluginCommands(plugin, Object.keys(map));
+    if (listed.length) store.getState().addPluginCommands(plugin, listed);
     return new Disposable(() => {
       const gone: string[] = [];
       for (const [name] of Object.entries(map)) {
@@ -201,9 +234,104 @@ export function createInkdropHost(options: {
     const element =
       typeof target === 'string' ? document.querySelector(target) : target;
     if (commands.has(name)) return run(name, element, detail);
+    if (navigationCommand(name, detail)) return true;
     // Otherwise an InkNote command, such as core:save-note.
     const command = resolveShortcutCommand(name);
     return command ? executeShortcut(store, command, element) : false;
+  }
+
+  /** The Inkdrop commands that move around the library. */
+  function navigationCommand(name: string, detail: unknown) {
+    const data = (detail ?? {}) as Record<string, unknown>;
+    const state = store.getState();
+    switch (name) {
+      case 'core:open-note': {
+        const id = strip('note:', data.noteId);
+        if (id) state.selectNote(id);
+        return !!id;
+      }
+      case 'core:note-list-show-all-notes':
+        void state.navigate({ type: 'all' });
+        return true;
+      case 'core:note-list-show-notes-in-book': {
+        const id = strip('book:', data.bookId);
+        if (id) void state.navigate({ type: 'notebook', id });
+        return !!id;
+      }
+      case 'core:filter-by-tag': {
+        const tag = strip('tag:', data.tagId ?? data.tag);
+        if (tag) void state.navigate({ type: 'tag', name: tag });
+        return !!tag;
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** Inkdrop's Redux state, as far as plugins read it. */
+  function inkdropState() {
+    const state = store.getState();
+    const navigation = state.navigation;
+    const bookId =
+      navigation.type === 'notebook' ? `book:${navigation.id}` : undefined;
+    const tagId =
+      navigation.type === 'tag' ? `tag:${navigation.name}` : undefined;
+    const note = state.document;
+    return {
+      books: {
+        all: state.library.notebooks.map(({ id, name, parentId }) => ({
+          _id: `book:${id}`,
+          name,
+          parentBookId: parentId ? `book:${parentId}` : null,
+        })),
+      },
+      tags: {
+        all: state.library.tags.map(({ name, color }) => ({
+          _id: `tag:${name}`,
+          name,
+          color,
+        })),
+      },
+      editingNote: note.noteId
+        ? {
+            _id: `note:${note.noteId}`,
+            title: note.title,
+            bookId: note.metadata.notebookId
+              ? `book:${note.metadata.notebookId}`
+              : null,
+            tags: note.metadata.tags,
+          }
+        : null,
+      queryContext: { mode: navigation.type, bookId, tagId },
+      sidebar: { workspace: {} },
+    };
+  }
+
+  /** Inkdrop's local database reads, paged over InkNote's notes API. */
+  async function queryNotes(
+    params: NoteQuery | undefined,
+    filter: Record<string, unknown> = {},
+  ) {
+    const wanted = Math.min(
+      Math.max(1, Number(params?.limit) || 50),
+      maxQueryNotes,
+    );
+    const docs: ReturnType<typeof toDoc>[] = [];
+    let offset = Math.max(0, Number(params?.skip) || 0);
+    while (docs.length < wanted) {
+      const limit = Math.min(100, wanted - docs.length);
+      const page = await options.api.notes.list({ ...filter, limit, offset });
+      if (!page.ok) throw new Error('No se pudieron leer las notas.');
+      docs.push(...page.data.map(toDoc));
+      if (page.data.length < limit) break;
+      offset += limit;
+    }
+    // Inkdrop returns `{ docs }`; recent plugins read PouchDB-like `rows`.
+    return {
+      docs,
+      rows: docs.map((doc) => ({ id: doc._id, key: doc._id, value: doc, doc })),
+      totalRows: docs.length,
+    };
   }
 
   const config = {
@@ -263,6 +391,21 @@ export function createInkdropHost(options: {
       books: { all: () => broker('books.all', {}) },
       tags: { all: () => broker('tags.all', {}) },
     };
+    const localDb = {
+      ...db,
+      notes: {
+        ...db.notes,
+        all: (params?: NoteQuery) => queryNotes(params),
+        findInBook: (book: string, params?: NoteQuery) =>
+          queryNotes(params, { notebookId: strip('book:', book) }),
+        findWithStatus: (status: string, params?: NoteQuery) =>
+          queryNotes(params, {
+            status: status === 'onHold' ? 'onhold' : status,
+          }),
+        findWithTag: (tag: string, params?: NoteQuery) =>
+          queryNotes(params, { tag: strip('tag:', tag) }),
+      },
+    };
     const notify =
       (level: 'info' | 'success' | 'warning' | 'error') =>
       (message: unknown, extra?: { detail?: unknown }) =>
@@ -315,7 +458,47 @@ export function createInkdropHost(options: {
         });
         return new Disposable(stop);
       },
+      components: {
+        registerClass(component: ComponentClass, name?: string) {
+          const owner = ownerOf(activating ?? plugin);
+          const key = name ?? component.displayName ?? component.name;
+          return ui.registerClass(owner, key, component as never);
+        },
+        deleteClass(component: ComponentClass, name?: string) {
+          ui.deleteClass(
+            ownerOf(activating ?? plugin),
+            name ?? component.displayName ?? component.name,
+          );
+        },
+        getComponentClass: (name: string) => ui.getComponentClass(name),
+        get classes() {
+          return ui.classes();
+        },
+      },
+      layouts: {
+        addComponentToLayout(layout: string, name: string) {
+          if (!uiLayouts.includes(layout as UiLayout))
+            throw new Error(`InkNote no tiene el layout «${layout}».`);
+          return ui.addComponentToLayout(
+            ownerOf(activating ?? plugin),
+            layout as UiLayout,
+            name,
+          );
+        },
+        removeComponentFromLayout(layout: string, name: string) {
+          ui.removeComponentFromLayout(
+            ownerOf(activating ?? plugin),
+            layout as UiLayout,
+            name,
+          );
+        },
+      },
+      localDB: localDb,
       window: {
+        async setOpacity(value: number) {
+          const result = await options.api.setWindowOpacity(Number(value));
+          if (!result.ok) throw new Error('No se pudo cambiar la opacidad.');
+        },
         onFocus: (callback: (event: Event) => void) =>
           listen(window, 'focus', callback),
         onBlur: (callback: (event: Event) => void) =>
@@ -337,11 +520,11 @@ export function createInkdropHost(options: {
             store.getState().updateDraft({ title });
           return action;
         },
-        getState: () => ({}),
+        getState: inkdropState,
         subscribe: () => () => {},
       },
       markdownRenderer: renderer.markdownRenderer,
-      main: { dataStore: { getLocalDB: () => db } },
+      main: { dataStore: { getLocalDB: () => localDb } },
     };
   }
   const global = envFor('plugin');
@@ -350,7 +533,12 @@ export function createInkdropHost(options: {
     envFor,
     run,
     /** The `inkdrop` module plugins `require`, and the global object. */
-    module: () => ({ ...global, actions: editorActions }),
+    module: () => ({
+      ...global,
+      actions: editorActions,
+      useModal,
+      useLocalConfigValue,
+    }),
     registerDefaults(plugin: string, schema: unknown) {
       if (!schema || typeof schema !== 'object') return;
       for (const [key, entry] of Object.entries(schema as ConfigSchema))
@@ -391,6 +579,10 @@ export function createInkdropHost(options: {
         }
       return actions;
     },
+    /** Removes what a stopped plugin left in the layouts. */
+    disposePlugin(plugin: string) {
+      ui.disposeOwner(ownerOf(plugin));
+    },
     activating(plugin: string | null) {
       activating = plugin;
     },
@@ -406,3 +598,21 @@ export function createInkdropHost(options: {
 }
 export type InkdropHost = ReturnType<typeof createInkdropHost>;
 export type InkdropEnv = ReturnType<InkdropHost['envFor']>;
+
+/** Inkdrop's `useModal()`: the state a Dialog takes, plus show and close. */
+function useModal() {
+  const [visible, setVisible] = useState(false);
+  const show = useCallback(() => setVisible(true), []);
+  const close = useCallback(() => setVisible(false), []);
+  const toggle = useCallback(() => setVisible((value) => !value), []);
+  return useMemo(
+    () => ({ state: { visible, onDismiss: close }, show, close, toggle }),
+    [visible, show, close, toggle],
+  );
+}
+
+/** Inkdrop's `useLocalConfigValue`; plugins use `core.theme` to re-render. */
+function useLocalConfigValue(key: string) {
+  const theme = useState(() => document.documentElement.dataset.theme ?? '')[0];
+  return key === 'core.theme' ? theme : undefined;
+}

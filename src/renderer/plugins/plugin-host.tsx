@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { pluginHostUrl, type PluginBundle } from '../../shared/plugins';
 import type { InkNoteApi } from '../../preload/api';
 import { useWorkspace, useWorkspaceStore } from '../state/workspace-context';
+import type { UiRegistry } from '../extensions/ui-registry';
+import { useUiRegistry } from '../extensions/ui-slots';
 import { createPluginBroker } from './plugin-broker';
 import type { WorkspaceStoreApi } from '../state/workspace-store';
 import { editorRegistry } from './editor-registry';
@@ -106,7 +108,11 @@ function PluginFrame({ name, api }: { name: string; api: InkNoteApi }) {
 // One Inkdrop environment per window, shared by every native plugin. It also
 // becomes the global `inkdrop` that Inkdrop plugins may use directly.
 let nativeHost: { store: WorkspaceStoreApi; host: InkdropHost } | null = null;
-function nativeHostFor(store: WorkspaceStoreApi, api: InkNoteApi) {
+function nativeHostFor(
+  store: WorkspaceStoreApi,
+  api: InkNoteApi,
+  ui: UiRegistry | null,
+) {
   const require = nodeRequire();
   if (!require) return null;
   if (nativeHost?.store === store) return nativeHost.host;
@@ -115,6 +121,7 @@ function nativeHostFor(store: WorkspaceStoreApi, api: InkNoteApi) {
     api,
     editors: editorRegistry,
     renderer: pluginMarkdown,
+    ui: ui ?? undefined,
     storage: (() => {
       try {
         return window.localStorage;
@@ -181,6 +188,7 @@ function NativePlugin({
       try {
         running?.stop();
       } finally {
+        host.disposePlugin(name);
         state().clearPlugin(name);
       }
     };
@@ -199,7 +207,8 @@ export function PluginHost() {
   const store = useWorkspaceStore();
   // With Node in the window (plugins enabled at startup) plugins run natively,
   // as in Inkdrop; otherwise they keep running in isolated frames.
-  const host = useMemo(() => nativeHostFor(store, api), [store, api]);
+  const ui = useUiRegistry();
+  const host = useMemo(() => nativeHostFor(store, api, ui), [store, api, ui]);
   return (
     <>
       {names.map((name) =>

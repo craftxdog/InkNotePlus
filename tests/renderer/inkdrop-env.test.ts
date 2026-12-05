@@ -6,23 +6,31 @@ import { createEditorRegistry } from '../../src/renderer/plugins/editor-registry
 import { createMarkdownRenderer } from '../../src/renderer/plugins/markdown-renderer';
 import { createWorkspaceStore } from '../../src/renderer/state/workspace-store';
 import { createApi } from '../support/renderer-api';
+import { act, renderHook } from '@testing-library/react';
+import { UiRegistry } from '../../src/renderer/extensions/ui-registry';
+import { success } from '../../src/shared/ipc';
 
 let host: ReturnType<typeof createInkdropHost>;
 let store: ReturnType<typeof createWorkspaceStore>;
 let editors: ReturnType<typeof createEditorRegistry>;
 let renderer: ReturnType<typeof createMarkdownRenderer>;
+let ui: UiRegistry;
+let api: ReturnType<typeof createApi>['api'];
 beforeEach(() => {
+  ui = new UiRegistry();
   document.body.innerHTML =
     '<div class="cm-editor"><div class="cm-scroller"><textarea></textarea></div></div><input id="other">';
-  store = createWorkspaceStore(createApi().api);
+  api = createApi().api;
+  store = createWorkspaceStore(api);
   editors = createEditorRegistry();
   renderer = createMarkdownRenderer();
   host = createInkdropHost({
     store,
-    api: createApi().api,
+    api,
     editors,
     renderer,
     storage: null,
+    ui,
   });
 });
 afterEach(() => host.dispose());
@@ -210,5 +218,201 @@ describe('actions.mde and contextMenu', () => {
     expect(run).toHaveBeenCalledTimes(1);
     menu.dispose();
     expect(host.contextMenuFor(textarea())).toEqual([]);
+  });
+});
+
+describe('components, layouts and the modal hook', () => {
+  it('registers plugin components into layouts and removes them with the plugin', () => {
+    const env = host.envFor('narrow-note');
+    function NarrowNoteDialog() {
+      return null;
+    }
+    const Toolbar = () => null;
+    env.components.registerClass(NarrowNoteDialog);
+    env.components.registerClass(Toolbar, 'TransparencyToolbarButton');
+    env.layouts.addComponentToLayout('modal', 'NarrowNoteDialog');
+    env.layouts.addComponentToLayout(
+      'editor-toolbar',
+      'TransparencyToolbarButton',
+    );
+    expect(ui.getLayout('modal').map((entry) => entry.component)).toEqual([
+      NarrowNoteDialog,
+    ]);
+    env.layouts.removeComponentFromLayout('modal', 'NarrowNoteDialog');
+    env.components.deleteClass(NarrowNoteDialog);
+    expect(ui.getLayout('modal')).toEqual([]);
+    expect(
+      env.components.getComponentClass('NarrowNoteDialog'),
+    ).toBeUndefined();
+    host.disposePlugin('narrow-note');
+    expect(ui.getLayout('editor-toolbar')).toEqual([]);
+  });
+
+  it("offers Inkdrop's Dialog, Modal and Button classes", () => {
+    const env = host.envFor('mermaid');
+    expect(typeof env.components.getComponentClass('Modal')).toBe('function');
+    expect(typeof env.components.getComponentClass('Button')).toBe('function');
+    const { Dialog } = env.components.classes as Record<
+      string,
+      { Content?: unknown }
+    >;
+    expect(Dialog.Content).toBeTruthy();
+  });
+
+  it('shows and closes a modal with useModal', () => {
+    const { useModal } = host.module();
+    const { result } = renderHook(() => useModal());
+    expect(result.current.state.visible).toBe(false);
+    act(() => result.current.show());
+    expect(result.current.state.visible).toBe(true);
+    act(() => result.current.close());
+    expect(result.current.state.visible).toBe(false);
+  });
+});
+
+describe('Inkdrop store state, local DB and navigation commands', () => {
+  beforeEach(() => {
+    store.setState({
+      library: {
+        ...store.getState().library,
+        notebooks: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Trabajo',
+            parentId: null,
+          },
+        ] as never,
+        tags: [{ name: 'Idea', color: null }] as never,
+      },
+    });
+  });
+
+  it('exposes books, tags and the current notebook like Inkdrop', () => {
+    const state = host.module().store.getState() as {
+      books: { all: { _id: string; name: string }[] };
+      tags: { all: { _id: string; name: string }[] };
+      queryContext: { bookId?: string };
+    };
+    expect(state.books.all).toEqual([
+      expect.objectContaining({
+        _id: 'book:11111111-1111-4111-8111-111111111111',
+        name: 'Trabajo',
+      }),
+    ]);
+    expect(state.tags.all).toEqual([
+      expect.objectContaining({ _id: 'tag:Idea', name: 'Idea' }),
+    ]);
+    store.setState({
+      navigation: {
+        type: 'notebook',
+        id: '11111111-1111-4111-8111-111111111111',
+      },
+    });
+    expect(
+      (host.module().store.getState() as typeof state).queryContext.bookId,
+    ).toBe('book:11111111-1111-4111-8111-111111111111');
+  });
+
+  it('pages through notes for large queries and answers in both result shapes', async () => {
+    const note = (index: number) => ({
+      id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, '0')}`,
+      title: `Nota ${index}`,
+      body: '',
+      revision: 1,
+      isPinned: false,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+    const list = vi.fn(async (input?: { limit?: number; offset?: number }) =>
+      success(
+        Array.from(
+          {
+            length: Math.max(
+              0,
+              Math.min(input?.limit ?? 50, 150 - (input?.offset ?? 0)),
+            ),
+          },
+          (_, index) => note((input?.offset ?? 0) + index),
+        ),
+      ),
+    );
+    api.notes.list = list as never;
+    const db = host.module().localDB as {
+      notes: {
+        all(params: unknown): Promise<{
+          docs: { title: string }[];
+          rows: { doc: { title: string } }[];
+        }>;
+        findWithStatus(status: string, params: unknown): Promise<unknown>;
+        findInBook(bookId: string, params: unknown): Promise<unknown>;
+      };
+    };
+    const result = await db.notes.all({ limit: 120 });
+    expect(result.docs).toHaveLength(120);
+    expect(result.rows[119].doc.title).toBe('Nota 119');
+    expect(list).toHaveBeenCalledTimes(2);
+    await db.notes.findWithStatus('completed', { limit: 5 });
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'completed', limit: 5 }),
+    );
+    await db.notes.findInBook('book:11111111-1111-4111-8111-111111111111', {
+      limit: 5,
+    });
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        notebookId: '11111111-1111-4111-8111-111111111111',
+      }),
+    );
+  });
+
+  it('runs the navigation commands Inkdrop plugins dispatch', async () => {
+    const env = host.envFor('narrow-tag');
+    const navigate = vi.spyOn(store.getState(), 'navigate');
+    const select = vi.spyOn(store.getState(), 'selectNote');
+    store.setState({ navigate, selectNote: select } as never);
+    env.commands.dispatch(document.body, 'core:filter-by-tag', {
+      tagId: 'tag:Idea',
+    });
+    expect(navigate).toHaveBeenLastCalledWith({ type: 'tag', name: 'Idea' });
+    env.commands.dispatch(document.body, 'core:note-list-show-all-notes');
+    expect(navigate).toHaveBeenLastCalledWith({ type: 'all' });
+    env.commands.dispatch(document.body, 'core:note-list-show-notes-in-book', {
+      bookId: 'book:11111111-1111-4111-8111-111111111111',
+    });
+    expect(navigate).toHaveBeenLastCalledWith({
+      type: 'notebook',
+      id: '11111111-1111-4111-8111-111111111111',
+    });
+    env.commands.dispatch(document.body, 'core:open-note', {
+      noteId: 'note:aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+    });
+    expect(select).toHaveBeenLastCalledWith(
+      'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+    );
+  });
+
+  it('accepts command objects with didDispatch and keeps hidden ones out of the palette', () => {
+    const env = host.envFor('mermaid');
+    const open = vi.fn();
+    env.commands.add(document.body, {
+      'mermaid:open-fullscreen': {
+        hiddenInCommandPalette: true,
+        didDispatch: open,
+      },
+    } as never);
+    env.commands.dispatch(document.body, 'mermaid:open-fullscreen', {
+      code: 'graph TD',
+    });
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: { code: 'graph TD' } }),
+    );
+    expect(store.getState().pluginCommands).toEqual([]);
+  });
+
+  it('changes the window opacity for the transparency plugin', async () => {
+    const setOpacity = vi.fn(async () => success(true));
+    api.setWindowOpacity = setOpacity;
+    await host.envFor('transparency').window.setOpacity(0.85);
+    expect(setOpacity).toHaveBeenCalledWith(0.85);
   });
 });

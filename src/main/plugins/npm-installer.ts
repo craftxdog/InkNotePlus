@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import semver from 'semver';
 import { extractPackageArchive } from '../package-archive';
@@ -43,9 +43,11 @@ export type FetchResource = (
 
 /**
  * Installs a plugin's npm dependencies into its node_modules, as `npm install`
- * would for production, without running any install script. Each package
- * gets its own nested node_modules, so every version resolves correctly.
- * Tarballs come only from the npm registry and must match their SHA-512.
+ * would for production, without running any install script. Like npm, a
+ * package goes to the plugin's node_modules unless a version reachable from
+ * the requiring package already satisfies it (which also ends circular
+ * dependencies), and nests only when the reachable one conflicts. Tarballs come
+ * only from the npm registry and must match their SHA-512.
  */
 export async function installDependencies(
   root: string,
@@ -53,27 +55,63 @@ export async function installDependencies(
   { fetchResource }: { fetchResource: FetchResource },
 ) {
   const installed: string[] = [];
-  async function install(folder: string, wanted: Record<string, string>) {
+  const packuments = new Map<string, Promise<Packument>>();
+  const packument = (name: string) => {
+    let pending = packuments.get(name);
+    if (!pending) {
+      pending = fetchResource(
+        `${registry}${name.replace('/', '%2F')}`,
+        50_000_000,
+      ).then((bytes) => JSON.parse(new TextDecoder().decode(bytes)));
+      packuments.set(name, pending);
+    }
+    return pending;
+  };
+  const folderOf = (base: string, name: string) =>
+    path.join(base, 'node_modules', ...name.split('/'));
+  const versionAt = (folder: string) => {
+    try {
+      return String(
+        JSON.parse(readFileSync(path.join(folder, 'package.json'), 'utf8'))
+          .version ?? '',
+      );
+    } catch {
+      return null;
+    }
+  };
+
+  // `chain` holds the package folders from the plugin root to the requester:
+  // the places Node looks in, nearest last.
+  async function install(chain: string[], wanted: Record<string, string>) {
     for (const [name, range] of Object.entries(wanted)) {
       if (providedByHost(name)) continue;
-      const target = path.join(folder, 'node_modules', ...name.split('/'));
-      // A package that ships its dependency keeps it.
-      if (existsSync(path.join(target, 'package.json'))) continue;
+      let placement = root;
+      let reachable = false;
+      for (const base of [...chain].reverse()) {
+        const version = versionAt(folderOf(base, name));
+        if (version === null) continue;
+        // The nearest copy is the one Node loads.
+        if (
+          version === '' ||
+          semver.satisfies(version, range || '*', {
+            includePrerelease: true,
+          }) ||
+          range.includes(':') ||
+          range.includes('/')
+        )
+          reachable = true;
+        else placement = chain.at(-1)!;
+        break;
+      }
+      if (reachable) continue;
       if (installed.length >= maxPackages)
         throw new Error('El plugin necesita demasiados paquetes de npm.');
-      const packument = JSON.parse(
-        new TextDecoder().decode(
-          await fetchResource(
-            `${registry}${name.replace('/', '%2F')}`,
-            50_000_000,
-          ),
-        ),
-      ) as Packument;
-      const versions = Object.keys(packument.versions ?? {});
+      const info = await packument(name);
+      const versions = Object.keys(info.versions ?? {});
       const version =
-        packument['dist-tags']?.[range] ??
+        info['dist-tags']?.[range] ??
         semver.maxSatisfying(versions, range || '*');
-      const release = version ? packument.versions?.[version] : undefined;
+      const release = version ? info.versions?.[version] : undefined;
       if (!version || !release)
         throw new Error(`Ninguna versión de ${name} cumple «${range}».`);
       const tarball = release.dist?.tarball ?? '';
@@ -83,12 +121,13 @@ export async function installDependencies(
         );
       const bytes = await fetchResource(tarball, npmArchiveLimits.maxBytes);
       verifyIntegrity(name, bytes, release.dist?.integrity ?? '');
+      const target = folderOf(placement, name);
       await extractPackageArchive(bytes, target, npmArchiveLimits);
       installed.push(`${name}@${version}`);
-      await install(target, release.dependencies ?? {});
+      await install([...chain, target], release.dependencies ?? {});
     }
   }
-  await install(root, dependencies);
+  await install([root], dependencies);
   return { installed };
 }
 

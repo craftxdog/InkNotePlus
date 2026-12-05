@@ -104,6 +104,8 @@ export async function startNativePlugin(
       | (InkdropPlugin & { default?: InkdropPlugin })
       | null;
     plugin = loaded?.default ?? loaded;
+    // package.json's configSchema, then the module's own `config`.
+    host.registerDefaults(bundle.name, bundle.configSchema);
     host.registerDefaults(bundle.name, plugin?.config);
     await plugin?.activate?.(env);
   } catch (error) {

@@ -651,6 +651,15 @@ plugin con `"use babel"` o sintaxis de módulos se convierten a CommonJS con
 sucrase al instalar. Todo se extrae en una carpeta temporal y solo reemplaza la
 copia anterior si la instalación termina bien.
 
+Los componentes visuales usan el mismo `UiRegistry` que los módulos internos.
+Cada plugin registra con el propietario `plugin:<nombre>` y, al detenerse, se
+quitan sus componentes. InkNote registra `Dialog`, `Modal` y `Button` con el
+marcado de Inkdrop 6 (`.modal-container` > `.modal-content`, `.ui.button`) y
+los estiliza con las variables de tema de Inkdrop. Cada layout y cada bloque de
+código de un plugin tiene su error boundary. La barra lateral y el editor llevan
+también algunas clases de Inkdrop (`sidebar-menu-book-list-item`, `editor`)
+que plugins como narrow-book y narrow-tag buscan.
+
 El renderer tiene un registro de componentes React de confianza y contribuciones
 a los layouts publicados por Inkdrop. Las altas devuelven Disposable y sólo el
 propietario puede eliminar una contribución. El botón de elegir plantilla usa
@@ -879,8 +888,8 @@ antes de publicar. El gate sigue bloqueando vulnerabilidades high/critical.
 
 El shell implementa notebooks anidados, etiquetas, estados, plantillas
 aplicables, imágenes locales, papelera, toolbar y los tres modos de edición.
-El catálogo instala temas CSS y plugins de Inkdrop; los componentes visuales de
-los plugins en layouts aún no se muestran.
+El catálogo instala temas CSS y plugins de Inkdrop 6, con sus componentes
+visuales en los layouts.
 No se replica su biblioteca privada de plantillas ni su servicio de cuenta.
 Un proveedor remoto requiere contrato y pruebas de recuperación antes de activarse.
 

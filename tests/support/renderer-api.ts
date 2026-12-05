@@ -120,6 +120,7 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       onChange: () => () => {},
     },
     setWindowBackground: async () => success(true),
+    setWindowOpacity: async () => success(true),
     reloadWindow: async () => success(true),
     links: {
       openExternal: async () => success(true),

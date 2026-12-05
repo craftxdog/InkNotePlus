@@ -1,0 +1,146 @@
+/* Inkdrop's Dialog, Modal and Button for plugins (inkdrop-components.tsx),
+   with Inkdrop's Semantic UI class names and theme variables, so plugin and
+   theme styles written for Inkdrop apply. */
+@layer theme.ui.components {
+  /* Inkdrop variables plugin styles use; themes that set them win. */
+  :root {
+    --modal-background: var(
+      --modal-box-content-background,
+      var(--page-background)
+    );
+  }
+  .modal-container.inkdrop-plugin-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, #000 40%, transparent);
+  }
+  .inkdrop-plugin-modal > .modal-content {
+    position: relative;
+    inline-size: min(640px, 100vw - 32px);
+    max-block-size: calc(100vh - 32px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--modal-box-content-background, var(--page-background));
+    color: var(--text-color);
+    border: var(--modal-border, 1px solid var(--border-color));
+    border-radius: var(--modal-border-radius, 8px);
+    box-shadow: var(--modal-box-shadow, 0 12px 32px rgb(0 0 0 / 0.25));
+    outline: none;
+  }
+  /* Dialogs open near the top, like Inkdrop's quick finders. */
+  .dialog-container.inkdrop-plugin-modal {
+    align-items: flex-start;
+    padding-block-start: 12vh;
+  }
+  /* A dialog is as wide as what the plugin puts in it. */
+  .dialog-container.inkdrop-plugin-modal > .modal-content {
+    inline-size: auto;
+    min-inline-size: min(320px, 100vw - 32px);
+    max-inline-size: min(720px, 100vw - 32px);
+  }
+  .inkdrop-plugin-modal > .modal-content > :only-child {
+    flex: 1;
+    min-block-size: 0;
+  }
+  .inkdrop-plugin-modal .dialog-title {
+    padding: 12px 16px;
+    font-size: var(--modal-box-header-font-size, 1.1em);
+    font-weight: var(--modal-box-header-font-weight, 600);
+    color: var(--modal-box-header-color, inherit);
+    background: var(--modal-box-header-background, transparent);
+    border-block-end: var(
+      --modal-box-header-border,
+      1px solid var(--internal-border-color)
+    );
+  }
+  .inkdrop-plugin-modal .dialog-content {
+    padding: 12px 16px;
+    overflow: auto;
+    font-size: var(--modal-box-content-font-size, inherit);
+  }
+  .inkdrop-plugin-modal .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--modal-box-actions-background, transparent);
+    border-block-start: var(
+      --modal-box-actions-border,
+      1px solid var(--internal-border-color)
+    );
+  }
+
+  .ui.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-block-size: 28px;
+    padding: var(--button-padding, 4px 12px);
+    margin: 0;
+    font: inherit;
+    font-weight: var(--button-font-weight, 500);
+    line-height: var(--button-line-height, 1.2);
+    color: var(--button-text-color, var(--text-color));
+    background: var(--button-background, var(--input-background));
+    border: var(--button-border, 1px solid var(--border-color));
+    border-radius: var(--button-border-radius, 5px);
+    box-shadow: var(--button-box-shadow, none);
+    cursor: pointer;
+  }
+  .ui.button:hover {
+    color: var(--button-hover-color, var(--text-color));
+    background-color: var(
+      --button-hover-background-color,
+      var(--note-list-view-item-hover-background)
+    );
+  }
+  .ui.button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+  }
+  .ui.button.active {
+    color: var(--button-active-color, var(--text-color));
+    background-color: var(
+      --button-active-background-color,
+      var(--note-list-view-item-selected-background)
+    );
+  }
+  .ui.primary.button {
+    color: var(--primary-button-text-color, #fff);
+    background-color: var(
+      --primary-button-background-color,
+      var(--primary-color)
+    );
+    border-color: transparent;
+  }
+  .ui.icon.button {
+    inline-size: 28px;
+    padding: 0;
+  }
+
+  /* Editor toolbar buttons that plugins add (Inkdrop's class). */
+  .editor-toolbar .mde-toolbar-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 28px;
+    block-size: 26px;
+    padding: 0;
+    color: var(--muted-text-color);
+    background: transparent;
+    border: 0;
+    border-radius: var(--5px);
+    cursor: pointer;
+  }
+  .editor-toolbar .mde-toolbar-item:hover,
+  .editor-toolbar .mde-toolbar-item.active {
+    color: var(--text-color);
+    background: var(--note-list-view-item-hover-background);
+  }
+}

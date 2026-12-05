@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { useContext } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { MarkdownPreview } from '../../src/renderer/editor/markdown-preview';
 import { pluginMarkdown } from '../../src/renderer/plugins/markdown-renderer';
 import { WorkspaceProvider } from '../../src/renderer/state/workspace-context';
@@ -49,4 +50,30 @@ it('renders code blocks and inline math with components plugins register, as in 
   });
   expect(screen.queryByText('plugin:bar 1 2')).toBeNull();
   expect(screen.getByText('bar 1 2')).toBeTruthy();
+});
+
+it("keeps the preview working when a plugin component fails, and offers Inkdrop's renderer context", () => {
+  const { api } = createApi();
+  const context = pluginMarkdown.markdownRenderer.Context;
+  function Reads() {
+    const { printMode } = useContext(context);
+    return <output>print:{String(printMode)}</output>;
+  }
+  function Broken(): never {
+    throw new Error('plugin roto');
+  }
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  render(
+    <WorkspaceProvider store={createWorkspaceStore(api)}>
+      <MarkdownPreview body={'```chart\nbar\n```\n\nTexto $a$ final.\n'} />
+    </WorkspaceProvider>,
+  );
+  act(() => {
+    codes.chart = Broken;
+    codes.inline_math = Reads;
+  });
+  expect(screen.getByText('print:false')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toMatch(/chart/);
+  expect(screen.getByText(/final/)).toBeTruthy();
+  error.mockRestore();
 });

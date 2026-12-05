@@ -99,11 +99,20 @@ export async function verifyLineWrapping(page) {
       process.platform === 'darwin' ? 'ArrowUp' : 'Home',
     );
     await page.keyboard.up(modifier);
-    await page.waitForFunction(
-      () =>
-        ![...document.querySelectorAll('.cm-line')].some((element) =>
-          element.classList.contains('inknote-unwrapped'),
-        ),
+    // Away from the code only table rows stay unwrapped, like Inkdrop, so
+    // their pipes keep lined up.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.cm-line.inknote-unwrapped')].every(
+        (element) => element.textContent.trimStart().startsWith('|'),
+      ),
+    );
+    assert.ok(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('.cm-line')]
+          .filter((element) => element.textContent.includes('long table value'))
+          .every((element) => element.classList.contains('inknote-unwrapped')),
+      ),
+      'Table rows never wrap',
     );
     await page.waitForFunction(async () =>
       (await window.inkNote.notes.list()).data.some((note) =>

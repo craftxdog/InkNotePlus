@@ -252,7 +252,11 @@ export function executeShortcut(
         return true;
       }
       if (!state.preferences.aiEnabled) return false;
-      if (command === 'ai:suggest') return requestAiSuggestion(view);
+      if (command === 'ai:suggest')
+        return (
+          state.preferences.aiSuggestMode !== 'disabled' &&
+          requestAiSuggestion(view)
+        );
       const { from, to, empty } = view.state.selection.main;
       const range = empty
         ? { from: 0, to: view.state.doc.length }

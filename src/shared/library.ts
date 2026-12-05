@@ -1,5 +1,9 @@
 import { z } from './validation';
-import { appErrorSchema, listNotesInputSchema } from './ipc';
+import {
+  appErrorSchema,
+  listNotesInputSchema,
+  notebookScopeSchema,
+} from './ipc';
 
 import { noteStatusSchema } from './note-metadata';
 import { notebookIconSchema } from './notebook-icons';
@@ -66,9 +70,12 @@ export type MoveNotebookInput = z.output<typeof moveNotebookSchema>;
 export type LibrarySnapshot = z.output<typeof librarySchema>;
 export type Notebook = z.output<typeof notebookSchema>;
 export type CreateNotebookInput = z.input<typeof createNotebookSchema>;
+// Inkdrop's name for the notes that have no notebook.
+export const inboxLabel = 'Inbox';
+
 export const libraryInputSchema = z
   .object({
-    scopeId: z.uuid().nullable().optional(),
+    scopeId: notebookScopeSchema.nullable().optional(),
     filter: listNotesInputSchema.optional(),
     query: z.string().max(512).optional(),
     globalSearch: z.boolean().optional(),

@@ -142,11 +142,9 @@ it('moves the whole selection when dragging a selected note', async () => {
   );
 });
 
-it('moves dragged notes out of every notebook through Sin notebook', async () => {
+it('moves dragged notes out of every notebook through Inbox', async () => {
   const { manageTrash } = await mount();
-  const target = screen
-    .getByText('Sin notebook')
-    .closest('[data-note-drop-target]')!;
+  const target = screen.getByText('Inbox').closest('[data-note-drop-target]')!;
   drag(noteRow('First'), target);
   await waitFor(() =>
     expect(manageTrash).toHaveBeenCalledWith({

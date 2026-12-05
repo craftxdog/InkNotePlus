@@ -171,6 +171,10 @@ export interface WorkspaceActions {
   getGithubTokenStatus: InkNoteApi['github']['status'];
   setGithubToken: InkNoteApi['github']['setToken'];
   clearGithubToken: InkNoteApi['github']['clearToken'];
+  connectGithub: InkNoteApi['github']['connect'];
+  waitForGithub: InkNoteApi['github']['connectWait'];
+  cancelGithubConnect: InkNoteApi['github']['connectCancel'];
+  getGithubAccount: InkNoteApi['github']['account'];
   getLocalApiStatus: InkNoteApi['localApi']['status'];
   regenerateLocalApiPassword: InkNoteApi['localApi']['regenerate'];
   onLocalApiChanged: InkNoteApi['localApi']['onChange'];

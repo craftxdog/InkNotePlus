@@ -4,6 +4,8 @@ import {
   AI_CHANNELS,
   aiCancelSchema,
   aiKeySchema,
+  aiKeyProviderSchema,
+  aiSetKeySchema,
   aiRequestSchema,
   type AiRequest,
   type AiResponse,
@@ -15,6 +17,8 @@ import {
   githubUrlSchema,
   type GithubSnippetResponse,
 } from '../../shared/github-snippet';
+import type { createGithubConnection } from '../github-oauth';
+import type { createAiKeyring } from '../ai/keyring';
 import { failure, success } from '../../shared/ipc';
 import { isTrustedIpcEvent } from './note-handlers';
 
@@ -28,11 +32,12 @@ interface Secret {
 export function registerAiHandlers(options: {
   ipc: Pick<IpcMain, 'handle' | 'removeHandler'>;
   getMainWebContents: () => WebContents | null;
-  aiKey: Secret;
+  aiKeys: ReturnType<typeof createAiKeyring>;
   githubToken: Secret;
   run: (request: AiRequest) => Promise<AiResponse>;
   cancel: (requestId: string) => void;
   snippet: (url: string) => Promise<GithubSnippetResponse>;
+  github: ReturnType<typeof createGithubConnection>;
 }) {
   const channels: string[] = [];
   function handle<T>(
@@ -58,18 +63,19 @@ export function registerAiHandlers(options: {
   }
   const none = aiKeySchema.optional() as unknown as ZodType<undefined>;
   // The renderer learns only whether a key exists, never its value.
-  const status = (): AiStatus => ({
-    hasKey: !!options.aiKey.get(),
-    persisted: options.aiKey.persisted(),
+  const status = (provider: string): AiStatus => ({
+    hasKey: !!options.aiKeys.get(provider),
+    persisted: options.aiKeys.persisted(),
+    fromEnvironment: options.aiKeys.fromEnvironment(provider),
   });
-  handle(AI_CHANNELS.status, none, status);
-  handle(AI_CHANNELS.setKey, aiKeySchema, (key) => {
-    options.aiKey.set(key);
-    return status();
+  handle(AI_CHANNELS.status, aiKeyProviderSchema, status);
+  handle(AI_CHANNELS.setKey, aiSetKeySchema, ({ provider, key }) => {
+    options.aiKeys.set(provider, key);
+    return status(provider);
   });
-  handle(AI_CHANNELS.clearKey, none, () => {
-    options.aiKey.clear();
-    return status();
+  handle(AI_CHANNELS.clearKey, aiKeyProviderSchema, (provider) => {
+    options.aiKeys.clear(provider);
+    return status(provider);
   });
   handle(AI_CHANNELS.run, aiRequestSchema, options.run);
   handle(AI_CHANNELS.cancel, aiCancelSchema, (id) => {
@@ -83,9 +89,14 @@ export function registerAiHandlers(options: {
     return true;
   });
   handle(GITHUB_CHANNELS.clearToken, none, () => {
+    options.github.cancel();
     options.githubToken.clear();
     return false;
   });
+  handle(GITHUB_CHANNELS.connect, none, () => options.github.start());
+  handle(GITHUB_CHANNELS.connectWait, none, () => options.github.wait());
+  handle(GITHUB_CHANNELS.connectCancel, none, () => options.github.cancel());
+  handle(GITHUB_CHANNELS.account, none, () => options.github.account());
   return {
     dispose() {
       for (const channel of channels) options.ipc.removeHandler(channel);

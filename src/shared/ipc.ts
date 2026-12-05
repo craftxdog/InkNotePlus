@@ -56,13 +56,17 @@ export const createNoteInputSchema = z
   })
   .strict();
 
+// Detail can focus a notebook subtree or Inbox, the notes without a notebook.
+export const unfiledScope = 'unfiled';
+export const notebookScopeSchema = z.union([z.uuid(), z.literal(unfiledScope)]);
+
 export const listNotesInputSchema = z
   .object({
     id: noteIdSchema.optional(),
     titleContains: z.string().trim().min(1).max(120).optional(),
     limit: limitSchema.optional(),
     offset: z.number().int().min(0).max(1_000_000).optional(),
-    scopeId: z.uuid().optional(),
+    scopeId: notebookScopeSchema.optional(),
     includeDescendants: z.boolean().optional(),
     sort: noteSortSchema.optional(),
     trashed: z.boolean().optional(),

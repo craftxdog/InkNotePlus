@@ -2,7 +2,17 @@ import { copyText } from '../editor/clipboard';
 import { ChevronDown, ChevronRight, Library } from 'lucide-react';
 import { useWorkspace } from '../state/workspace-context';
 import { IconButton } from './icon-button';
-import type { Notebook } from '../../shared/library';
+import { inboxLabel, type Notebook } from '../../shared/library';
+import { unfiledScope } from '../../shared/ipc';
+
+const inbox: Notebook = {
+  id: unfiledScope,
+  name: inboxLabel,
+  parentId: null,
+  icon: 'inbox',
+  count: 0,
+  descendantCount: 0,
+};
 import { useMemo, useState, type DragEvent } from 'react';
 import { NotebookIcon, NotebookIconPicker } from './notebook-icon';
 import { ContextMenu } from './context-menu';
@@ -26,6 +36,28 @@ function dropZone(event: DragEvent<HTMLElement>): NotebookDropZone {
   return ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'inside';
 }
 
+// Inkdrop's quiet "Detail ›" pill: it shows on hover and focuses the
+// sidebar on that notebook.
+export function NotebookDetailButton({
+  name,
+  onOpen,
+}: {
+  name: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="notebook-detail"
+      aria-label={`Detail de ${name}`}
+      title={`Abrir contexto de ${name}`}
+      onClick={onOpen}
+    >
+      Detail <ChevronRight size={13} strokeWidth={1.6} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function NotebookBreadcrumbs() {
   const books = useWorkspace((state) => state.library.notebooks);
   const scope = useWorkspace((state) => state.preferences.notebookScopeId);
@@ -33,7 +65,8 @@ export function NotebookBreadcrumbs() {
   if (!scope) return null;
   const path: Notebook[] = [];
   const seen = new Set<string>();
-  let book = books.find((value) => value.id === scope);
+  let book =
+    scope === unfiledScope ? inbox : books.find((value) => value.id === scope);
   while (book && !seen.has(book.id)) {
     seen.add(book.id);
     path.unshift(book);
@@ -126,7 +159,7 @@ export function NotebookTree({
   if (
     searching &&
     !visible.length &&
-    !(parentId === null && matchesNotebook('Sin notebook', query))
+    !(parentId === null && matchesNotebook(inboxLabel, query))
   )
     return (
       <p className="sidebar-empty-state" role="status">
@@ -239,18 +272,13 @@ export function NotebookTree({
               </span>
             )}
           </button>
-          <button
-            type="button"
-            className="notebook-detail"
-            aria-label={`Detail de ${book.name}`}
-            title={`Abrir contexto de ${book.name}`}
-            onClick={() => {
+          <NotebookDetailButton
+            name={book.name}
+            onOpen={() => {
               void focus(book.id);
               onNavigate();
             }}
-          >
-            Detail <ChevronRight size={14} />
-          </button>
+          />
         </div>
         {iconNotebookId === book.id && (
           <NotebookIconPicker

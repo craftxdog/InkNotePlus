@@ -266,6 +266,28 @@ describe('persistent shell library', () => {
       database.prepare('SELECT count(*) AS count FROM sync_outbox').get(),
     ).toMatchObject({ count: 0 });
   });
+  it('scopes Detail to Inbox, the notes without a notebook', () => {
+    const library = new SqliteLibraryRepository(database);
+    const notes = new SqliteNoteRepository(database);
+    const book = library.createNotebook({ name: 'Work' });
+    notes.create({
+      title: 'Filed',
+      body: '',
+      metadata: { ...defaultNoteMetadata, notebookId: book.id, tags: ['work'] },
+    });
+    notes.create({
+      title: 'Loose',
+      body: '',
+      metadata: { ...defaultNoteMetadata, tags: ['idea'], status: 'active' },
+    });
+    expect(notes.list({ scopeId: 'unfiled' }).map((n) => n.title)).toEqual([
+      'Loose',
+    ]);
+    expect(library.getSnapshot({ scopeId: 'unfiled' })).toMatchObject({
+      statuses: { active: 1 },
+      tags: [{ name: 'idea', count: 1 }],
+    });
+  });
   it('scopes Detail counts, tags and filtered search to the selected subtree, including totals beyond a page', () => {
     const library = new SqliteLibraryRepository(database);
     const notes = new SqliteNoteRepository(database);

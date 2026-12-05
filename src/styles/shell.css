@@ -262,30 +262,49 @@
   .notebook-disclosure[aria-expanded='false'] svg {
     transform: rotate(-90deg);
   }
+  /* Inkdrop's "Detail ›" pill: a hairline grey outline, small muted text. */
   .notebook-detail {
     display: none;
     align-items: center;
-    gap: 2px;
+    gap: 1px;
     flex: none;
+    block-size: 20px;
     margin-inline-start: 8px;
     visibility: hidden;
-    border: 1px solid currentColor;
-    border-radius: 20px;
-    padding: 2px 5px 2px 8px;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    border-radius: 999px;
+    padding: 0 4px 0 8px;
     background: transparent;
-    font-size: var(--tiny);
+    font-family: var(--page-font);
+    font-size: 12px;
+    line-height: 1;
     color: var(--muted-text-color);
+    cursor: pointer;
   }
-  .notebook-row[data-active='true'] .notebook-detail {
-    color: inherit;
+  .notebook-detail:hover {
+    border-color: color-mix(in srgb, currentColor 55%, transparent);
+    color: var(--text-color);
+  }
+  .inbox-row {
+    position: relative;
+  }
+  .inbox-row .notebook-detail {
+    position: absolute;
+    inset-inline-end: var(--16px);
+    inset-block-start: 50%;
+    translate: 0 -50%;
   }
   .notebook-row:hover .notebook-detail,
-  .notebook-row:has(:focus-visible) .notebook-detail {
+  .notebook-row:has(:focus-visible) .notebook-detail,
+  .inbox-row:hover .notebook-detail,
+  .inbox-row:has(:focus-visible) .notebook-detail {
     display: flex;
     visibility: visible;
   }
   .notebook-row:hover .navigation-count,
-  .notebook-row:has(:focus-visible) .navigation-count {
+  .notebook-row:has(:focus-visible) .navigation-count,
+  .inbox-row:hover .navigation-count,
+  .inbox-row:has(:focus-visible) .navigation-count {
     visibility: hidden;
   }
   .notebook-breadcrumbs {

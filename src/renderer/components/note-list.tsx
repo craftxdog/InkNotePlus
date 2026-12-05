@@ -1,3 +1,4 @@
+import { inboxLabel } from '../../shared/library';
 import { copyText } from '../editor/clipboard';
 import {
   memo,
@@ -131,7 +132,7 @@ export function NoteList({
           ? 'Papelera'
           : navigation.type === 'notebook'
             ? (books.find((book) => book.id === navigation.id)?.name ??
-              'Sin notebook')
+              inboxLabel)
             : navigation.type === 'status'
               ? statusLabels[navigation.status]
               : navigation.name;

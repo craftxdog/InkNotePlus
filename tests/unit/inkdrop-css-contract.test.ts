@@ -68,3 +68,18 @@ describe('Inkdrop CSS contract', () => {
     });
   });
 });
+
+describe('Inkdrop icon and font contract', () => {
+  const base = readFileSync(
+    resolve(process.cwd(), 'src', 'styles', 'base.css'),
+    'utf8',
+  );
+  it('uses Inkdrop page font for the whole interface', () => {
+    expect(base).toMatch(/html\s*{[^}]*font-family:\s*var\(--page-font\)/);
+  });
+  it('draws every Lucide icon with the same thin stroke as Inkdrop', () => {
+    expect(base).toMatch(
+      /svg\.lucide\[stroke-width='2'\]\s*{\s*stroke-width:\s*1\.6;/,
+    );
+  });
+});

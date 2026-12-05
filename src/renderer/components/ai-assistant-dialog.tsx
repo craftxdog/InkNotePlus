@@ -10,6 +10,14 @@ const presets = [
   ['Corregir', 'Corrige la ortografía y la gramática.'],
   ['Resumir', 'Resume el texto en pocas frases.'],
   ['Traducir al inglés', 'Traduce el texto al inglés.'],
+  [
+    'Crear diagrama Mermaid',
+    'Convierte el texto en un diagrama Mermaid. Responde solo con un bloque ```mermaid.',
+  ],
+  [
+    'Convertir a tabla Markdown',
+    'Convierte el texto en una tabla Markdown con columnas alineadas. Responde solo con la tabla.',
+  ],
 ] as const;
 
 const activeEditor = () => {
@@ -22,6 +30,8 @@ export default function AiAssistantDialog() {
   const close = useWorkspace((state) => state.setAiAssistant);
   const run = useWorkspace((state) => state.runAi);
   const cancel = useWorkspace((state) => state.cancelAi);
+  const custom = useWorkspace((state) => state.preferences.aiCustomPrompts);
+  const update = useWorkspace((state) => state.updatePreferences);
   const [instruction, setInstruction] = useState('');
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +111,32 @@ export default function AiAssistantDialog() {
               {label}
             </button>
           ))}
+          {custom.map(({ label, instruction: value }, index) => (
+            <span key={`${index}:${label}`} className="ai-custom-prompt">
+              <button
+                className="button"
+                type="button"
+                title={value}
+                disabled={!!running}
+                onClick={() => void submit(value)}
+              >
+                {label}
+              </button>
+              <button
+                className="button ai-custom-prompt-remove"
+                type="button"
+                aria-label={`Quitar la acción ${label}`}
+                title={`Quitar la acción ${label}`}
+                onClick={() =>
+                  void update({
+                    aiCustomPrompts: custom.filter((_, i) => i !== index),
+                  })
+                }
+              >
+                ×
+              </button>
+            </span>
+          ))}
         </div>
         <textarea
           autoFocus
@@ -110,6 +146,24 @@ export default function AiAssistantDialog() {
           value={instruction}
           onChange={(event) => setInstruction(event.target.value)}
         />
+        {instruction.trim() && custom.length < 20 && (
+          <div className="settings-inline-actions">
+            <button
+              className="button"
+              type="button"
+              onClick={() => {
+                const value = instruction.trim().slice(0, 2000);
+                const label =
+                  value.length > 60 ? `${value.slice(0, 59)}…` : value;
+                void update({
+                  aiCustomPrompts: [...custom, { label, instruction: value }],
+                });
+              }}
+            >
+              Guardar como acción
+            </button>
+          </div>
+        )}
         {running && <p role="status">Esperando respuesta…</p>}
         {error && <p role="alert">{error}</p>}
         {result !== null && (

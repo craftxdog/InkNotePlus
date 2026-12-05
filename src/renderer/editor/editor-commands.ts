@@ -22,6 +22,7 @@ import type { Command } from '@codemirror/view';
 import type { EditingCommand } from '../../shared/editor-keybindings';
 import { formatSelection, type FormatCommand } from './formatting';
 import { toggleHighlight } from './highlights';
+import { toggleAlert, toggleCodeBlock } from './block-wrap';
 import { resizeCurrentImage } from './image-dimensions';
 import { indentMarkdown, outdentMarkdown } from './list-indentation';
 import {
@@ -102,6 +103,8 @@ export const editorCommands: Record<
   'core:insert-alert-warning': snippet('core:insert-alert-warning'),
   'core:insert-alert-caution': snippet('core:insert-alert-caution'),
   'core:insert-code-block': snippet('core:insert-code-block'),
+  'core:toggle-code-block': toggleCodeBlock,
+  'core:toggle-alert': toggleAlert,
   'core:insert-image': insertEditorImage,
   'core:insert-horizontal-rule': format('rule'),
   'core:insert-table': snippet('core:insert-table'),

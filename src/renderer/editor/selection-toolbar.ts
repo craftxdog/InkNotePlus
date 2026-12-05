@@ -36,3 +36,32 @@ export function selectionToolbar(mount: (element: HTMLElement | null) => void) {
     };
   });
 }
+
+// Inkdrop floats the table actions above the cursor's row while it is inside
+// a table, instead of swapping the editor's top toolbar.
+export function tableToolbar(mount: (element: HTMLElement | null) => void) {
+  const create: Tooltip['create'] = (view) => {
+    const dom = document.createElement('div');
+    dom.className = 'inknote-floating-table';
+    dom.hidden = !view.hasFocus;
+    mount(dom);
+    return {
+      dom,
+      update(update) {
+        if (update.focusChanged) dom.hidden = !update.view.hasFocus;
+      },
+      destroy() {
+        mount(null);
+      },
+    };
+  };
+  return showTooltip.compute(['selection', 'doc', tableEditing], (state) => {
+    if (state.readOnly || !tableAtCursor(state)) return null;
+    return {
+      pos: state.selection.main.head,
+      above: true,
+      arrow: true,
+      create,
+    };
+  });
+}

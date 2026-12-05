@@ -38,9 +38,17 @@ it('preserves legacy wrap preferences and defaults new profiles to Inkdrop curso
     preferencesSchema.safeParse({ lineWrapping: 'invented' }).success,
   ).toBe(false);
 });
-it('unwraps code and tables only in prose mode, never ordinary paragraphs', () => {
+const table = '| One | Two |\n| --- | --- |\n| A | B |';
+const text = ({ from, to }: { from: number; to: number }) =>
+  source.slice(from, to);
+
+it('never wraps table rows, like Inkdrop, so their pipes stay aligned', () => {
+  for (const mode of ['all', 'prose', 'cursor'] as const)
+    expect(unwrappedBlocks(stateAt(0), mode).map(text)).toContain(table);
+});
+it('unwraps code only in prose mode, never ordinary paragraphs', () => {
   const state = stateAt(0);
-  expect(unwrappedBlocks(state, 'all')).toEqual([]);
+  expect(unwrappedBlocks(state, 'all').map(text)).toEqual([table]);
   expect(unwrappedBlocks(state, 'off')).toEqual([]);
   expect(
     unwrappedBlocks(state, 'prose').map(({ from, to }) =>
@@ -64,12 +72,8 @@ it('publishes the completed tree when the initial parse yields under CPU pressur
     clock.mockRestore();
   }
 });
-it('unwraps only the block at the cursor, including a fenced block with a code language', () => {
-  expect(unwrappedBlocks(stateAt(0), 'cursor')).toEqual([]);
+it('unwraps code only at the cursor, including a fenced block with a code language', () => {
+  expect(unwrappedBlocks(stateAt(0), 'cursor').map(text)).toEqual([table]);
   const code = unwrappedBlocks(stateAt(source.indexOf('const')), 'cursor');
-  expect(code).toHaveLength(1);
-  expect(source.slice(code[0].from, code[0].to)).toContain('```js');
-  const table = unwrappedBlocks(stateAt(source.indexOf('| A')), 'cursor');
-  expect(table).toHaveLength(1);
-  expect(source.slice(table[0].from, table[0].to)).toContain('| One |');
+  expect(code.map(text)).toEqual(['```js\nconst long = "value";\n```', table]);
 });

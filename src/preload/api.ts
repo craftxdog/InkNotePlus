@@ -33,7 +33,8 @@ import {
   AI_CHANNELS,
   aiCancelResultSchema,
   aiCancelSchema,
-  aiKeySchema,
+  aiKeyProviderSchema,
+  aiSetKeySchema,
   aiRequestSchema,
   aiRunResultSchema,
   aiStatusResultSchema,
@@ -45,6 +46,11 @@ import {
   GITHUB_CHANNELS,
   githubSnippetResultSchema,
   githubStatusResultSchema,
+  githubConnectStartResultSchema,
+  githubConnectResultResultSchema,
+  githubAccountResultSchema,
+  type GithubConnectStart,
+  type GithubConnectResult,
   githubTokenSchema,
   githubUrlSchema,
   type GithubSnippetResponse,
@@ -260,9 +266,9 @@ export interface InkNoteApi {
     onChange(listener: (status: SyncStatus) => void): () => void;
   };
   ai: {
-    status(): Promise<Result<AiStatus>>;
-    setKey(key: string): Promise<Result<AiStatus>>;
-    clearKey(): Promise<Result<AiStatus>>;
+    status(provider: string): Promise<Result<AiStatus>>;
+    setKey(provider: string, key: string): Promise<Result<AiStatus>>;
+    clearKey(provider: string): Promise<Result<AiStatus>>;
     run(request: AiRequest): Promise<Result<AiResponse>>;
     cancel(requestId: string): Promise<Result<boolean>>;
   };
@@ -271,6 +277,10 @@ export interface InkNoteApi {
     status(): Promise<Result<boolean>>;
     setToken(token: string): Promise<Result<boolean>>;
     clearToken(): Promise<Result<boolean>>;
+    connect(): Promise<Result<GithubConnectStart>>;
+    connectWait(): Promise<Result<GithubConnectResult>>;
+    connectCancel(): Promise<Result<boolean>>;
+    account(): Promise<Result<string | null>>;
   };
   localApi: {
     status(): Promise<Result<LocalApiStatus>>;
@@ -595,28 +605,28 @@ export function createInkNoteApi(
       },
     },
     ai: {
-      status: () =>
+      status: (provider) =>
         invoke(
           ipcRenderer,
           AI_CHANNELS.status,
-          undefined,
-          z.undefined(),
+          provider,
+          aiKeyProviderSchema,
           aiStatusResultSchema,
         ),
-      setKey: (key) =>
+      setKey: (provider, key) =>
         invoke(
           ipcRenderer,
           AI_CHANNELS.setKey,
-          key,
-          aiKeySchema,
+          { provider, key },
+          aiSetKeySchema,
           aiStatusResultSchema,
         ),
-      clearKey: () =>
+      clearKey: (provider) =>
         invoke(
           ipcRenderer,
           AI_CHANNELS.clearKey,
-          undefined,
-          z.undefined(),
+          provider,
+          aiKeyProviderSchema,
           aiStatusResultSchema,
         ),
       run: (request) =>
@@ -668,6 +678,38 @@ export function createInkNoteApi(
           undefined,
           z.undefined(),
           githubStatusResultSchema,
+        ),
+      connect: () =>
+        invoke(
+          ipcRenderer,
+          GITHUB_CHANNELS.connect,
+          undefined,
+          z.undefined(),
+          githubConnectStartResultSchema,
+        ),
+      connectWait: () =>
+        invoke(
+          ipcRenderer,
+          GITHUB_CHANNELS.connectWait,
+          undefined,
+          z.undefined(),
+          githubConnectResultResultSchema,
+        ),
+      connectCancel: () =>
+        invoke(
+          ipcRenderer,
+          GITHUB_CHANNELS.connectCancel,
+          undefined,
+          z.undefined(),
+          githubStatusResultSchema,
+        ),
+      account: () =>
+        invoke(
+          ipcRenderer,
+          GITHUB_CHANNELS.account,
+          undefined,
+          z.undefined(),
+          githubAccountResultSchema,
         ),
     },
     localApi: {

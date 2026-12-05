@@ -38,7 +38,9 @@ export function noteFilter(input: ListNotesInput): {
     clauses.push('instr(lower(notes.title), lower(?)) > 0');
     params.push(input.titleContains);
   }
-  if (input.scopeId) {
+  if (input.scopeId === 'unfiled')
+    clauses.push("json_extract(notes.metadata_json,'$.notebookId') IS NULL");
+  else if (input.scopeId) {
     clauses.push(
       `json_extract(notes.metadata_json,'$.notebookId') IN (${subtreeSql})`,
     );

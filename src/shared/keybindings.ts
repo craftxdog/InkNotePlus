@@ -191,7 +191,7 @@ export const shortcutCommands = [
     id: 'ai:suggest',
     label: 'Sugerir cómo continuar el texto',
     scope: 'editor',
-    key: 'Mod-Alt-\\',
+    key: 'Alt-\\',
   },
   {
     id: 'github:insert-snippet',

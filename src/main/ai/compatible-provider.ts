@@ -3,7 +3,10 @@ import type { AiErrorStatus } from '../../shared/ai';
 import type { AiPrompt } from './prompts';
 
 export class AiProviderError extends Error {
-  constructor(readonly code: AiErrorStatus) {
+  constructor(
+    readonly code: AiErrorStatus,
+    readonly httpStatus?: number,
+  ) {
     super(code);
   }
 }
@@ -63,9 +66,12 @@ export async function completeWithCompatibleApi(options: {
     },
   );
   if (response.status === 401 || response.status === 403)
-    throw new AiProviderError('auth');
-  if (response.status === 429) throw new AiProviderError('rate_limit');
-  if (!response.ok) throw new AiProviderError('failed');
+    throw new AiProviderError('auth', response.status);
+  if (response.status === 402)
+    throw new AiProviderError('billing', response.status);
+  if (response.status === 429)
+    throw new AiProviderError('rate_limit', response.status);
+  if (!response.ok) throw new AiProviderError('failed', response.status);
   const body: unknown = await response.json().catch(() => null);
   if (provider === 'ollama') {
     const parsed = ollamaSchema.safeParse(body);

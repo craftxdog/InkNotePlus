@@ -22,16 +22,6 @@ import {
   Eye,
   MoreVertical,
   Save,
-  Bold,
-  Italic,
-  Strikethrough,
-  Heading,
-  Quote,
-  Code2,
-  List,
-  ListOrdered,
-  Link,
-  Minus,
   BookOpen,
   Pin,
   Trash2,
@@ -41,8 +31,6 @@ import {
   ListTree,
   Copy,
   ImagePlus,
-  Highlighter,
-  ListChecks,
   FileCode,
   FileText,
   FileDown,
@@ -57,8 +45,9 @@ import { useWorkspace, useWorkspaceStore } from '../state/workspace-context';
 import { MarkdownEditor } from '../editor/markdown-editor';
 import { MarkdownPreview } from '../editor/markdown-preview';
 import { editorCommands } from '../editor/editor-commands';
-import { tableAtCursor, tableCommands } from '../editor/table-editor';
+import { tableCommands } from '../editor/table-editor';
 import { TableToolbar } from './table-toolbar';
+import { FormatToolbar } from './format-toolbar';
 import { resolveShortcutCommand } from '../../shared/keybindings';
 import { executeShortcut } from '../shortcuts';
 import { noteLinkCompletion } from '../editor/note-link-completion';
@@ -138,7 +127,9 @@ export function DocumentWorkspace({
   const renderedDocument = useRef<Text | null>(null);
   const [splitRatio, setSplitRatio] = useState(preferences.splitRatio);
   const [imageSelected, setImageSelected] = useState(false);
-  const [tableSelected, setTableSelected] = useState(false);
+  const [tableToolbarHost, setTableToolbarHost] = useState<HTMLElement | null>(
+    null,
+  );
   const [floatingToolbar, setFloatingToolbar] = useState<HTMLElement | null>(
     null,
   );
@@ -202,22 +193,22 @@ export function DocumentWorkspace({
   const inTrash = navigation.type === 'trash';
   const mode = preferences.editorMode;
   useLayoutEffect(() => {
-    if (floatingToolbar) view.current?.requestMeasure();
-  }, [floatingToolbar]);
-  const renderFormatting = (floating: boolean) =>
-    formatButtons.map(({ command, icon, label }) => (
-      <IconButton
-        key={command}
-        icon={icon}
-        label={label}
-        tabIndex={floating ? -1 : undefined}
-        disabled={inTrash || mode === 'preview' || !nonce}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => {
-          if (view.current) editorCommands[command](view.current);
-        }}
-      />
-    ));
+    if (floatingToolbar || tableToolbarHost) view.current?.requestMeasure();
+  }, [floatingToolbar, tableToolbarHost]);
+  const renderFormatting = (floating: boolean) => (
+    <FormatToolbar
+      ai={preferences.aiEnabled}
+      focusable={!floating}
+      disabled={inTrash || mode === 'preview' || !nonce}
+      run={(command) => {
+        const editor = view.current;
+        if (!editor) return;
+        if (command === 'ai:assistant')
+          executeShortcut(store, command, editor.contentDOM);
+        else editorCommands[command](editor);
+      }}
+    />
+  );
   const previewRendered = useCallback(
     (body: string) => {
       renderedBody.current = body;
@@ -553,16 +544,8 @@ export function DocumentWorkspace({
             role="toolbar"
             aria-label="Formato Markdown"
           >
-            {tableSelected && mode !== 'preview' ? (
-              <TableToolbar
-                run={(command) => {
-                  const editor = view.current;
-                  if (editor && tableCommands[command](editor)) editor.focus();
-                }}
-              />
-            ) : preferences.toolbarPlacement === 'fixed' ? (
-              renderFormatting(false)
-            ) : null}
+            {preferences.toolbarPlacement === 'fixed' &&
+              renderFormatting(false)}
             <IconButton
               icon={ImagePlus}
               label="Insertar imagen"
@@ -651,6 +634,7 @@ export function DocumentWorkspace({
                   onImageFiles={(files) => void insertImage(files)}
                   onInsertImage={() => void insertImage()}
                   onFloatingToolbar={setFloatingToolbar}
+                  onTableToolbar={setTableToolbarHost}
                   noteLinks={noteLinks}
                   fetchLinkTitle={store.getState().fetchLinkTitle}
                   aiSuggest={(input) => {
@@ -704,9 +688,6 @@ export function DocumentWorkspace({
                         ? instance.state.doc
                         : null;
                     setImageSelected(!!instance && !!imageAtCursor(instance));
-                    setTableSelected(
-                      !!instance && !!tableAtCursor(instance.state),
-                    );
                     // Bind to the actual view lifecycle, including StrictMode's replay.
                     if (instance && preview.current) {
                       position.current = connectEditorSession(
@@ -735,7 +716,6 @@ export function DocumentWorkspace({
                     sync.current?.editorChanged(selectionChanged, changes);
                     if (view.current) {
                       setImageSelected(!!imageAtCursor(view.current));
-                      setTableSelected(!!tableAtCursor(view.current.state));
                       if (store.getState().outlineOpen && mode !== 'preview')
                         followEditorLine();
                     }
@@ -781,6 +761,17 @@ export function DocumentWorkspace({
               />
             )}
           </div>
+          {tableToolbarHost &&
+            mode !== 'preview' &&
+            createPortal(
+              <TableToolbar
+                run={(command) => {
+                  const editor = view.current;
+                  if (editor && tableCommands[command](editor)) editor.focus();
+                }}
+              />,
+              tableToolbarHost,
+            )}
           {floatingToolbar &&
             mode !== 'preview' &&
             createPortal(
@@ -880,42 +871,3 @@ function EditorMetadata({ disabled }: { disabled: boolean }) {
     </div>
   );
 }
-
-const formatButtons = [
-  { command: 'core:strong', icon: Bold, label: 'Negrita' },
-  { command: 'core:emphasize', icon: Italic, label: 'Cursiva' },
-  {
-    command: 'core:strikethrough',
-    icon: Strikethrough,
-    label: 'Tachado',
-  },
-  { command: 'core:toggle-heading-2', icon: Heading, label: 'Encabezado' },
-  { command: 'core:toggle-blockquote', icon: Quote, label: 'Cita' },
-  { command: 'core:toggle-inline-code', icon: Code2, label: 'Código' },
-  {
-    command: 'core:toggle-inline-mark-tag',
-    icon: Highlighter,
-    label: 'Resaltar',
-  },
-  {
-    command: 'core:toggle-bulleted-list',
-    icon: List,
-    label: 'Lista con viñetas',
-  },
-  {
-    command: 'core:toggle-numbered-list',
-    icon: ListOrdered,
-    label: 'Lista numerada',
-  },
-  {
-    command: 'core:toggle-task-list',
-    icon: ListChecks,
-    label: 'Lista de tareas',
-  },
-  { command: 'core:insert-link', icon: Link, label: 'Enlace' },
-  { command: 'core:insert-horizontal-rule', icon: Minus, label: 'Separador' },
-] satisfies {
-  command: keyof typeof editorCommands;
-  icon: typeof Bold;
-  label: string;
-}[];

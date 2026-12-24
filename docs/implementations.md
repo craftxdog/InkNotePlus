@@ -1,5 +1,8 @@
 # Implementaciones pendientes frente a Inkdrop
 
+> Este documento conserva la auditoría de noviembre y lo que se resolvió después. Para
+> saber cómo funciona InkNote hoy, lee la [arquitectura](architecture.md).
+
 **Fecha de la auditoría:** 2026-11-18
 **Versión auditada:** InkNote 1.4.0, rama `codex/improve-notebooks-codeblocks`, commit `1a2559d`
 **Estado final:** publicado en [InkNote v1.4.0](https://github.com/craftxdog/InkNotePlus/releases/tag/v1.4.0), commit `0f30e72` de `main`
@@ -522,7 +525,7 @@ La ausencia de estas funciones se comprobó en el código fuente.
 | FAL-29 | Más formatos de instalación | Windows y Linux ARM64, AppImage, Snap, Flathub, zip, Homebrew | **Resuelto en parte.** La versión 1.4.0 publica ZIP para macOS, Windows y Linux, incluidos Windows y Linux ARM64, e incluye una plantilla de Homebrew. Desde el 2026-11-20 cada versión publica también AppImage para Linux x64 y ARM64. Faltan Snap y Flathub.    |
 | FAL-30 | Redes corporativas          | Proxy, certificados propios y diagnóstico de red              | **Resuelto en parte el 2026-11-18.** La sincronización usa el proxy del sistema o uno propio, confía en los certificados del sistema e incluye un diagnóstico de conexión. El proxy no se probó en una red real y no se pueden importar certificados desde la app. |
 | FAL-31 | Aplicación móvil            | iOS y Android con el mismo editor                             | Proyecto aparte. Depende de FAL-16.                                                                                                                                                                                                                                |
-| FAL-32 | Actualizar plugins          | Preferencias › Plugins › Updates                              | Comparar la versión instalada con el catálogo, avisar y actualizar con las mismas comprobaciones que al instalar.                                                                                                                                                  |
+| FAL-32 | Actualizar plugins          | Preferencias › Plugins › Updates                              | **Resuelto el 2026-12-22.** Plugins › Instalar muestra la versión nueva junto a la instalada y la actualiza.                                                                                                                                                       |
 | FAL-33 | Atrás y adelante con ratón  | Botones 4 y 5 del ratón y gesto de tres dedos en macOS        | Escuchar `app-command` y `swipe` en la ventana y llamar a `core:navigate-back` y `core:navigate-forward`.                                                                                                                                                          |
 | FAL-34 | Origen de cada plugin       | Insignia Official o Community y enlace al repositorio         | Guardar `repository` del `package.json` y el origen del catálogo, y mostrarlos en la tarjeta.                                                                                                                                                                      |
 | FAL-35 | Preferencias en su ventana  | Ventana propia que se mueve aparte de la principal            | Abrir Preferencias en una `BrowserWindow` propia con la misma interfaz.                                                                                                                                                                                            |
@@ -608,3 +611,18 @@ un archivo de pruebas del plugin impedía instalarlo; faltaba la variable
 - **Preferencias:** estilo de Inkdrop (icono a la derecha, subsección Plugins › Instalar, avisos de ayuda y tarjetas con interruptor).
 - **Pruebas:** `smoke-scroll-alignment.mjs` (en la batería QA) y `smoke-plugins.mjs` (catálogo real, necesita red), más pruebas unitarias de la pantalla de recuperación, `blendAnchors` y Preferencias.
 - **Diferencias pendientes con Inkdrop, de más a menos importantes:** FAL-32 actualizar plugins, FAL-06 instalación automática de actualizaciones, FAL-33 atrás y adelante con el ratón, FAL-34 origen de cada plugin, FAL-35 Preferencias en su ventana, FAL-29 Snap y Flathub, FAL-28 Web Clipper en tiendas, FAL-27 publicar notas y FAL-31 app móvil.
+
+## Tarea #1 (guía nueva): visualización y funcionamiento, 2026-12-22
+
+| Punto                         | Causa                                                                    | Solución                                                    |
+| ----------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Aviso de guardado             | Compartía fila con los botones                                           | Solo en la barra inferior                                   |
+| Plugins con error             | Faltaban incrustaciones, paneles laterales, vistas de lista y ES modules | API añadida; los 10 plugins instalados arrancan sin errores |
+| Catálogo incompleto           | Solo se pedía la primera de unas 20 páginas                              | Catálogo completo, paginado y con actualizaciones           |
+| Barra oculta sin alternativas | La preferencia apagaba también la barra flotante                         | Formato y tamaño de imagen flotantes                        |
+| Ajuste de línea               | Las filas de tabla nunca se partían                                      | Solo se mantiene entero el bloque que se edita              |
+| Dos flechas de plegado        | code-fold añade una columna que InkNote ya tenía                         | Una sola columna                                            |
+| Editor centrado               | «Limitar anchura de lectura» centraba el texto                           | Alineado a la izquierda, con anchura ajustable              |
+| No recordaba la posición      | La sesión se guardaba en `sessionStorage`, que se pierde al cerrar       | `localStorage`, por línea del documento                     |
+| Base de 1,27 GB               | Una copia completa por autoguardado, y otra en una cola sin uso          | Historial por antigüedad y compactación diaria              |
+| Respaldo sin marcha atrás     | Solo reflejaba el último estado, errores incluidos                       | Copias por día, comprobación y motivo de los fallos         |

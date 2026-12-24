@@ -37,6 +37,14 @@ pnpm start
 pnpm run verify
 ```
 
+`pnpm start` usa su propio perfil (`inknote-dev`), con biblioteca, preferencias y plugins
+aparte. Puede estar abierto a la vez que el InkNote instalado y nunca toca tus notas
+reales. Empieza vacío; para usar otra carpeta, añade `--user-data-dir`:
+
+```sh
+pnpm start -- --user-data-dir=/ruta/de/prueba
+```
+
 Las versiones siguen `vX.Y.Z` y deben coincidir con `package.json`. Después de
 integrar y comprobar los cambios en `main`, `pnpm release` crea el tag local.
 `git push origin vX.Y.Z` inicia los builds nativos en GitHub Actions. La release

@@ -36,21 +36,36 @@ obligatoria para todas.
 
 ## Agentes de IA (MCP)
 
-**Claude Desktop:** pulsa **Conectar con Claude Desktop** en Integraciones y reinicia
-Claude. InkNote añade una entrada `inknote` a `claude_desktop_config.json` que lanza
-`InkNote --mcp-stdio`. Ese modo no abre ventanas: hace de puente entre stdin/stdout y
-el servidor local de la app abierta, y lee el puerto y la contraseña en cada mensaje.
-La configuración de Claude no guarda la contraseña y sigue funcionando si la cambias.
-Si InkNote está cerrado, el asistente recibe un mensaje que pide abrirlo.
+**Claude Desktop, Cursor, Windsurf y Gemini CLI:** pulsa **Conectar** en Integraciones y
+reinicia el cliente. InkNote añade una entrada `inknote` a su archivo de configuración y
+conserva el resto. Si el archivo no es un JSON válido, avisa y no lo toca.
 
-**Claude Code, Cursor, Windsurf y VS Code:** copia su configuración desde la misma
-pantalla. Usan el mismo puente, sin contraseña.
+**Claude Code, VS Code, Codex y otros:** copia su configuración desde la misma pantalla.
 
-InkNote ofrece un servidor MCP en `http://127.0.0.1:19840/mcp`. El botón **Copiar
-configuración MCP** de Preferencias genera la configuración para tu cliente.
+Todos lanzan `InkNote --mcp-stdio`. Ese modo no abre ventanas: hace de puente entre
+stdin/stdout y la app abierta, y lee el puerto y la contraseña en cada mensaje. Ninguna
+configuración guarda la contraseña. Si InkNote está cerrado, el asistente recibe un mensaje
+que pide abrirlo. También hay un servidor HTTP en `http://127.0.0.1:19840/mcp`.
 
-Las herramientas son `search_notes`, `read_note`, `create_note`, `update_note`,
-`list_notebooks` y `list_tags`. Ninguna puede borrar notas.
+| Herramienta      | Qué hace                                                | Solo lectura |
+| ---------------- | ------------------------------------------------------- | ------------ |
+| `search_notes`   | Busca notas o lista las recientes, por páginas (`skip`) | Sí           |
+| `read_note`      | Lee una nota completa                                   | Sí           |
+| `list_notebooks` | Lista los notebooks                                     | Sí           |
+| `list_tags`      | Lista las etiquetas                                     | Sí           |
+| `create_note`    | Crea una nota                                           | No           |
+| `edit_note`      | Cambia un fragmento que aparece una sola vez            | No           |
+| `append_to_note` | Añade texto al final                                    | No           |
+| `update_note`    | Reemplaza campos completos; exige la revisión leída     | No           |
+
+Las notas también se ofrecen como recursos `inknote://note/{id}`. Ninguna herramienta borra
+notas, y cada edición conserva la versión anterior en el historial.
+
+### Solo lectura
+
+Con **Solo lectura** activado, el MCP ofrece únicamente las cuatro primeras herramientas y la
+API HTTP responde `403` a cualquier escritura, incluido el Web Clipper. Se combina con
+**Notas accesibles**.
 
 ## Web Clipper
 

@@ -114,6 +114,8 @@ export interface WorkspaceState {
   readonly aiAssistant: { from: number; to: number; text: string } | null;
   readonly githubSnippetOpen: boolean;
   readonly settingsOpen: boolean;
+  /** The section Preferences opens on. */
+  readonly settingsSection: string;
   readonly library: LibrarySnapshot;
   readonly navigation: Navigation;
   readonly notebookDialogOpen: boolean;
@@ -178,7 +180,7 @@ export interface WorkspaceActions {
   getLocalApiStatus: InkNoteApi['localApi']['status'];
   regenerateLocalApiPassword: InkNoteApi['localApi']['regenerate'];
   onLocalApiChanged: InkNoteApi['localApi']['onChange'];
-  claudeDesktop: InkNoteApi['localApi']['claudeDesktop'];
+  mcpClient: InkNoteApi['localApi']['mcpClient'];
   reloadWindow: InkNoteApi['reloadWindow'];
   readonly transfer: InkNoteApi['transfer'];
   importImage(base64?: string): Promise<Result<ManagedImage | null>>;
@@ -224,6 +226,7 @@ export interface WorkspaceActions {
   createLinkedNote(title: string): Promise<Result<NoteProjection>>;
   updatePreferences(patch: PreferencesPatch): Promise<void>;
   setSettingsOpen(open: boolean): void;
+  openSettings(section: string): void;
   setNotebookDialogOpen(open: boolean, parentId?: string | null): void;
   navigate(navigation: Navigation): Promise<void>;
   focusNotebook(id: string | null): Promise<void>;

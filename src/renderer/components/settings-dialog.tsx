@@ -18,7 +18,12 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../state/workspace-context';
 import { ThemeSettings } from './theme-settings';
-import { type Preferences, type EditorMode } from '../../shared/preferences';
+import {
+  accentColorSchema,
+  type EditorMode,
+  type Preferences,
+} from '../../shared/preferences';
+import { accentColors } from './use-interface-preferences';
 import { Modal } from './modal';
 import { CommitRange } from './commit-range';
 import { SettingGroup, FontField, LineHeight } from './settings-controls';
@@ -50,6 +55,16 @@ const sections: readonly {
   { id: 'plugin-install', label: 'Instalar', icon: Download, nested: true },
   { id: 'integrations', label: 'Integraciones', icon: Plug },
 ];
+const accentLabels: Record<Preferences['accentColor'], string> = {
+  theme: 'Color del tema',
+  blue: 'Azul',
+  violet: 'Violeta',
+  pink: 'Rosa',
+  red: 'Rojo',
+  orange: 'Naranja',
+  green: 'Verde',
+  teal: 'Turquesa',
+};
 type Section = string;
 // The help box Inkdrop shows at the top of some sections.
 const intros: Partial<Record<Section, string>> = {
@@ -68,7 +83,9 @@ export function SettingsDialog() {
   const error = useWorkspace((state) => state.preferencesError);
   const books = useWorkspace((state) => state.library.notebooks);
   const refresh = useWorkspace((state) => state.refreshNotes);
-  const [section, setSection] = useState<Section>('general');
+  const [section, setSection] = useState<Section>(
+    useWorkspace((state) => state.settingsSection),
+  );
   const [query, setQuery] = useState('');
   const nav = useRef<HTMLDivElement>(null);
   const choose = (value: Section) => {
@@ -118,7 +135,8 @@ export function SettingsDialog() {
       | 'noteListWidth'
       | 'editorFontSize'
       | 'previewFontSize'
-      | 'splitRatio',
+      | 'splitRatio'
+      | 'readableWidth',
     label: string,
     min: number,
     max: number,
@@ -218,6 +236,32 @@ export function SettingsDialog() {
                     un contexto se usa su notebook.
                   </p>
                   <label>
+                    Historial de versiones
+                    <select
+                      value={preferences.revisionHistory}
+                      onChange={(event) =>
+                        void update({
+                          revisionHistory: event.target
+                            .value as Preferences['revisionHistory'],
+                        })
+                      }
+                    >
+                      <option value="balanced">
+                        Equilibrado: todo 24 horas, luego por hora y por día
+                      </option>
+                      <option value="extended">
+                        Amplio: todo 30 días, luego una versión por día
+                      </option>
+                      <option value="all">Completo: no borrar nada</option>
+                    </select>
+                  </label>
+                  <p className="settings-description">
+                    Cada autoguardado añade una versión. «Completo» puede ocupar
+                    mucho espacio. Al reducir el historial, las versiones que
+                    sobran se borran de forma definitiva al día siguiente o al
+                    volver a abrir InkNote.
+                  </p>
+                  <label>
                     Orden de las notas
                     <select
                       value={preferences.noteSort}
@@ -250,6 +294,88 @@ export function SettingsDialog() {
                     'Mostrar cantidad de notas',
                     'Totales de la biblioteca, notebooks, estados y etiquetas.',
                   )}
+                </SettingGroup>
+                <SettingGroup title="Interfaz">
+                  <div
+                    className="accent-options"
+                    role="radiogroup"
+                    aria-label="Color de acento"
+                  >
+                    <span>Color de acento</span>
+                    {accentColorSchema.options.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        role="radio"
+                        aria-checked={preferences.accentColor === color}
+                        aria-label={accentLabels[color]}
+                        title={accentLabels[color]}
+                        style={
+                          color === 'theme'
+                            ? undefined
+                            : { background: accentColors[color] }
+                        }
+                        onClick={() => void update({ accentColor: color })}
+                      >
+                        {color === 'theme' && <Palette size={14} />}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    Densidad de la lista de notas
+                    <select
+                      value={preferences.noteListDensity}
+                      onChange={(event) =>
+                        void update({
+                          noteListDensity: event.target
+                            .value as Preferences['noteListDensity'],
+                        })
+                      }
+                    >
+                      <option value="comfortable">Cómoda</option>
+                      <option value="compact">
+                        Compacta, con más notas a la vista
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Etiquetas en la barra lateral
+                    <select
+                      value={preferences.sidebarTagLimit}
+                      onChange={(event) =>
+                        void update({
+                          sidebarTagLimit: Number(event.target.value),
+                        })
+                      }
+                    >
+                      {[5, 8, 12, 20].map((limit) => (
+                        <option key={limit} value={limit}>
+                          Las {limit} más usadas y «Ver todas»
+                        </option>
+                      ))}
+                      <option value={0}>Todas</option>
+                    </select>
+                  </label>
+                  {toggle(
+                    'showShareButton',
+                    'Mostrar el botón Compartir',
+                    'Sin él, sus opciones están en el menú de tres puntos de la nota.',
+                  )}
+                  {toggle(
+                    'blurDialogBackdrop',
+                    'Desenfocar el fondo de las ventanas',
+                  )}
+                  {toggle(
+                    'reopenLastNote',
+                    'Volver a la última nota al abrir',
+                    'Recupera la nota, el notebook y la línea en la que estabas.',
+                  )}
+                  {toggle(
+                    'showStatusBar',
+                    'Mostrar la barra de estado',
+                    'Caracteres, palabras, tiempo de lectura y estado del guardado.',
+                  )}
+                  {toggle('reduceMotion', 'Reducir animaciones')}
                 </SettingGroup>
                 <SettingGroup title="Escritorio">
                   {toggle(
@@ -384,18 +510,56 @@ export function SettingsDialog() {
                   </label>
                   <p className="settings-description">
                     El ajuste es visual: no añade saltos de línea al Markdown.
-                    Los bloques de código y tablas pueden desplazarse
-                    horizontalmente.
+                    «Todas las líneas» también parte el código y las tablas. Con
+                    «Sin ajuste en el bloque del cursor» solo se desplaza en
+                    horizontal el bloque de código o la tabla que editas.
                   </p>
+                  {preferences.lineWrapping !== 'off' &&
+                    toggle(
+                      'wrapTables',
+                      'Partir también las tablas',
+                      'Sin esta opción, las filas de las tablas nunca se parten y una tabla ancha se desplaza en horizontal.',
+                    )}
+                  <label>
+                    Buscador de la nota
+                    <select
+                      value={preferences.findBarPlacement}
+                      onChange={(event) =>
+                        void update({
+                          findBarPlacement:
+                            event.target.value === 'fixed'
+                              ? 'fixed'
+                              : 'floating',
+                        })
+                      }
+                    >
+                      <option value="floating">Flotante sobre el texto</option>
+                      <option value="fixed">
+                        Fijo arriba, sin tapar el texto
+                      </option>
+                    </select>
+                  </label>
                   {toggle('activeLine', 'Resaltar línea activa')}
                   {toggle('readableLineLength', 'Limitar anchura de lectura')}
+                  {preferences.readableLineLength &&
+                    range('readableWidth', 'Anchura de lectura', 500, 1600)}
+                  {toggle(
+                    'dimInactiveLines',
+                    'Modo enfoque',
+                    'Atenúa las líneas que no estás escribiendo.',
+                  )}
+                  {toggle('steadyCaret', 'Cursor sin parpadeo')}
                   {toggle('spellcheck', 'Revisión ortográfica del sistema')}
                   {toggle(
                     'linkTitleFetch',
                     'Buscar el título de los enlaces pegados',
                     'InkNote consultará cada página al pegar su URL, y ese sitio verá tu dirección IP. Sin esta opción, sólo se consulta si lo pides en cada enlace.',
                   )}
-                  {toggle('showToolbar', 'Mostrar barra de formato')}
+                  {toggle(
+                    'showToolbar',
+                    'Mostrar la barra sobre el editor',
+                    'Sin ella, el formato aparece flotando al seleccionar texto y los tamaños de imagen, al poner el cursor en una imagen.',
+                  )}
                   <label>
                     Posición de la barra de formato
                     <select

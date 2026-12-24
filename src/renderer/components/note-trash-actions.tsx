@@ -1,6 +1,7 @@
-import { PanelLeft } from 'lucide-react';
+import { Files, PanelLeft } from 'lucide-react';
 import { useWorkspace } from '../state/workspace-context';
 import { IconButton } from './icon-button';
+import { EmptyState } from './empty-state';
 
 export function NoteTrashActions({ inTrash }: { inTrash: boolean }) {
   const open = useWorkspace((state) => state.openNoteAction);
@@ -51,8 +52,14 @@ export function SelectedNotesPanel({
         )}
       </header>
       <div className="workspace-empty">
-        <h2>{count} notas seleccionadas</h2>
-        <NoteTrashActions inTrash={inTrash} />
+        <EmptyState
+          icon={Files}
+          size="large"
+          title={`${count} notas seleccionadas`}
+          actions={<NoteTrashActions inTrash={inTrash} />}
+        >
+          Lo que elijas se aplicará a todas a la vez.
+        </EmptyState>
       </div>
     </main>
   );

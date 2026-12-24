@@ -99,20 +99,17 @@ export async function verifyLineWrapping(page) {
       process.platform === 'darwin' ? 'ArrowUp' : 'Home',
     );
     await page.keyboard.up(modifier);
-    // Away from the code only table rows stay unwrapped, like Inkdrop, so
-    // their pipes keep lined up.
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll('.cm-line.inknote-unwrapped')].every(
-        (element) => element.textContent.trimStart().startsWith('|'),
-      ),
+    // Away from code and tables everything wraps, so the note never scrolls
+    // sideways because of a block that is not being edited.
+    await page.waitForFunction(
+      () => !document.querySelector('.cm-line.inknote-unwrapped'),
     );
     assert.ok(
-      await page.evaluate(() =>
-        [...document.querySelectorAll('.cm-line')]
-          .filter((element) => element.textContent.includes('long table value'))
-          .every((element) => element.classList.contains('inknote-unwrapped')),
+      await page.$eval(
+        '.cm-scroller',
+        (element) => element.scrollWidth <= element.clientWidth + 1,
       ),
-      'Table rows never wrap',
+      'A wide table must not make the whole editor scroll sideways.',
     );
     await page.waitForFunction(async () =>
       (await window.inkNote.notes.list()).data.some((note) =>

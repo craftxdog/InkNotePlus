@@ -46,7 +46,7 @@ describe('MCP protocol', () => {
     const response = (await rpc('initialize', {
       protocolVersion: '1999-01-01',
     })) as { result: { protocolVersion: string } };
-    expect(response.result.protocolVersion).toBe('2025-06-18');
+    expect(response.result.protocolVersion).toBe('2025-11-25');
   });
 
   it('does not answer notifications', async () => {
@@ -77,6 +77,8 @@ describe('MCP protocol', () => {
       'read_note',
       'create_note',
       'update_note',
+      'edit_note',
+      'append_to_note',
       'list_notebooks',
       'list_tags',
     ]);
@@ -115,6 +117,77 @@ describe('MCP tools', () => {
       'created',
       'updated',
     ]);
+  });
+
+  it('edits a fragment and appends text without resending the note', async () => {
+    const { data } = await tool('create_note', {
+      title: 'T',
+      body: 'uno dos uno',
+    });
+    const edit = (old_text: string, new_text: string) =>
+      tool('edit_note', { id: data.id, old_text, new_text });
+    expect((await edit('uno', 'x')).data.error).toContain('varias veces');
+    expect((await edit('tres', 'x')).data.error).toContain('no aparece');
+    // `$&` is plain text, not a replacement pattern.
+    expect((await edit('dos', '$&')).data).toMatchObject({ revision: 2 });
+    await tool('append_to_note', { id: data.id, text: '## Fin' });
+    expect((await tool('read_note', { id: data.id })).data.body).toBe(
+      'uno $& uno\n\n## Fin',
+    );
+  });
+
+  it('pages through the results', async () => {
+    for (const title of ['A', 'B', 'C'])
+      await tool('create_note', { title, body: '' });
+    expect((await tool('search_notes', { limit: 2 })).data).toHaveLength(2);
+    expect(
+      (await tool('search_notes', { limit: 2, skip: 2 })).data,
+    ).toHaveLength(1);
+  });
+
+  it('lists and reads notes as resources', async () => {
+    const { data } = await tool('create_note', { title: 'T', body: 'B' });
+    const uri = `inknote://note/${data.id}`;
+    expect(await rpc('resources/list')).toMatchObject({
+      result: { resources: [{ uri, name: 'T' }] },
+    });
+    expect(await rpc('resources/read', { uri })).toMatchObject({
+      result: { contents: [{ uri, text: '# T\n\nB' }] },
+    });
+    expect(
+      await rpc('resources/read', { uri: 'file:///etc/passwd' }),
+    ).toMatchObject({ error: { code: -32002 } });
+  });
+
+  it('offers and runs only reading tools in read-only mode', async () => {
+    const ask = (method: string, params?: unknown) =>
+      handleMcpMessage(
+        { jsonrpc: '2.0', id: 1, method, params },
+        context.backend,
+        '1',
+        { readOnly: true },
+      );
+    const { result } = (await ask('tools/list')) as {
+      result: {
+        tools: { name: string; annotations: { readOnlyHint: boolean } }[];
+      };
+    };
+    expect(result.tools.map(({ name }) => name)).toEqual([
+      'search_notes',
+      'read_note',
+      'list_notebooks',
+      'list_tags',
+    ]);
+    expect(result.tools.every((item) => item.annotations.readOnlyHint)).toBe(
+      true,
+    );
+    expect(
+      await ask('tools/call', {
+        name: 'create_note',
+        arguments: { title: 'T', body: '' },
+      }),
+    ).toMatchObject({ error: { code: -32602 } });
+    expect(context.events).toEqual([]);
   });
 
   it('lists recent notes without a query', async () => {

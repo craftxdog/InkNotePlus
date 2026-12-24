@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { PluginInfo, RegistryPlugin } from '../../shared/plugins';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  isNewerVersion,
+  type PluginInfo,
+  type RegistryPlugin,
+} from '../../shared/plugins';
 import { useWorkspace } from '../state/workspace-context';
 import { Puzzle, Search, Trash2 } from 'lucide-react';
 import { SettingGroup } from './settings-controls';
@@ -39,10 +43,11 @@ export function PluginSettings({
         </p>
         {message && <p role="alert">{message}</p>}
         <PluginCatalog
-          installed={plugins.map((item) => item.name)}
+          installed={plugins}
           onInstalled={(name) => {
+            // An update keeps the plugin on or off, as it was.
+            if (!plugins.some((item) => item.name === name)) toggle(name, true);
             refresh();
-            toggle(name, true);
           }}
         />
         <SettingGroup title="Plugin local">
@@ -186,65 +191,133 @@ export function PluginSettings({
   );
 }
 
+const pluginsPerPage = 8;
+type CatalogOrder = 'downloads' | 'name';
+
 // Inkdrop's plugin catalog. Installing downloads the package and its npm
 // dependencies (no install scripts), then turns the plugin on.
 function PluginCatalog({
   installed,
   onInstalled,
 }: {
-  installed: readonly string[];
+  installed: readonly PluginInfo[];
   onInstalled: (name: string) => void;
 }) {
   const api = useWorkspace((state) => state.pluginApi);
+  const reloadWindow = useWorkspace((state) => state.reloadWindow);
   const [query, setQuery] = useState('');
+  const [order, setOrder] = useState<CatalogOrder>('downloads');
+  const [page, setPage] = useState(0);
   const [results, setResults] = useState<RegistryPlugin[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updated, setUpdated] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     let active = true;
     setLoading(true);
-    const timer = setTimeout(() => {
-      void api.plugins.browse({ query }).then((result) => {
-        if (!active) return;
-        setResults(result.ok ? result.data : []);
-        setFailed(!result.ok);
-        setLoading(false);
-      });
-    }, 250);
+    void api.plugins.browse({ query }).then((result) => {
+      if (!active) return;
+      setResults(result.ok ? result.data : []);
+      setFailed(!result.ok);
+      setLoading(false);
+      setPage(0);
+    });
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [api, query]);
-  const install = (name: string) => {
+  }, [api, query, attempt]);
+  const install = (name: string, update: boolean) => {
     setBusy(name);
     setError(null);
+    setUpdated(null);
     void api.plugins.installFromCatalog(name).then((result) => {
       setBusy(null);
       if (!result.ok) setError('No se pudo descargar el plugin.');
       else if (!result.data.ok) setError(result.data.message);
-      else onInstalled(result.data.name);
+      else {
+        onInstalled(result.data.name);
+        if (update) setUpdated(name);
+      }
     });
+  };
+  const sorted =
+    order === 'name'
+      ? results.toSorted((a, b) => a.name.localeCompare(b.name))
+      : results;
+  const pages = Math.max(1, Math.ceil(sorted.length / pluginsPerPage));
+  const start = page * pluginsPerPage;
+  const visible = sorted.slice(start, start + pluginsPerPage);
+  const open = (next: number) => {
+    setPage(next);
+    list.current?.scrollIntoView?.({ block: 'nearest' });
   };
   return (
     <SettingGroup title="Catálogo de Inkdrop">
-      <input
-        type="search"
-        aria-label="Buscar plugins"
-        placeholder="Buscar plugins"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {loading && <p role="status">Consultando catálogo…</p>}
+      <div className="catalog-controls">
+        <label className="settings-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Buscar plugins"
+            placeholder="Buscar plugins"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <select
+          aria-label="Ordenar plugins"
+          value={order}
+          onChange={(event) => {
+            setOrder(event.target.value === 'name' ? 'name' : 'downloads');
+            setPage(0);
+          }}
+        >
+          <option value="downloads">Más descargados</option>
+          <option value="name">Nombre</option>
+        </select>
+      </div>
+      {loading && !results.length && <p role="status">Consultando catálogo…</p>}
       {failed && (
-        <p role="alert">No se pudo consultar el catálogo de Inkdrop.</p>
+        <div className="settings-inline-actions">
+          <p role="alert">No se pudo consultar el catálogo de Inkdrop.</p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => setAttempt(attempt + 1)}
+          >
+            Reintentar
+          </button>
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <ul className="preferences-cards">
-        {results.map((plugin) => {
-          const present = installed.includes(plugin.name);
+      {updated && (
+        <div className="settings-inline-actions" role="status">
+          <span>
+            {updated} está actualizado. Recarga la ventana para usarlo.
+          </span>
+          <button
+            type="button"
+            className="button"
+            onClick={() => void reloadWindow()}
+          >
+            Recargar
+          </button>
+        </div>
+      )}
+      {!loading && !failed && !results.length && (
+        <p className="settings-description">
+          Ningún plugin compatible coincide con «{query}».
+        </p>
+      )}
+      <ul className="preferences-cards" ref={list}>
+        {visible.map((plugin) => {
+          const current = installed.find((item) => item.name === plugin.name);
+          const update =
+            !!current && isNewerVersion(plugin.version, current.version);
           return (
             <li
               key={plugin.name}
@@ -256,7 +329,9 @@ function PluginCatalog({
                   <strong>{plugin.name}</strong>
                   <span className="preferences-card-version">
                     <Puzzle size={13} aria-hidden="true" />
-                    {`v${plugin.version}`}
+                    {update
+                      ? `v${current.version} → v${plugin.version}`
+                      : `v${plugin.version}`}
                   </span>
                 </header>
                 <p>{plugin.description}</p>
@@ -272,21 +347,46 @@ function PluginCatalog({
                 <button
                   type="button"
                   className="ui button"
-                  aria-label={`Instalar ${plugin.name}`}
-                  disabled={present || !!busy}
-                  onClick={() => install(plugin.name)}
+                  aria-label={`${update ? 'Actualizar' : 'Instalar'} ${plugin.name}`}
+                  disabled={(!!current && !update) || !!busy}
+                  onClick={() => install(plugin.name, update)}
                 >
-                  {present
-                    ? 'Instalado'
-                    : busy === plugin.name
-                      ? 'Instalando…'
-                      : 'Instalar'}
+                  {busy === plugin.name
+                    ? 'Instalando…'
+                    : update
+                      ? 'Actualizar'
+                      : current
+                        ? 'Instalado'
+                        : 'Instalar'}
                 </button>
               </footer>
             </li>
           );
         })}
       </ul>
+      {sorted.length > 0 && (
+        <nav className="catalog-pages" aria-label="Páginas del catálogo">
+          <button
+            type="button"
+            className="button"
+            disabled={page === 0}
+            onClick={() => open(page - 1)}
+          >
+            Anterior
+          </button>
+          <span role="status">
+            {start + 1}–{start + visible.length} de {sorted.length} plugins
+          </span>
+          <button
+            type="button"
+            className="button"
+            disabled={page >= pages - 1}
+            onClick={() => open(page + 1)}
+          >
+            Siguiente
+          </button>
+        </nav>
+      )}
     </SettingGroup>
   );
 }

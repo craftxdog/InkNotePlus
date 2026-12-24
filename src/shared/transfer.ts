@@ -9,7 +9,12 @@ export const TRANSFER_CHANNELS = {
   disableBackup: 'backup:disable',
   runBackup: 'backup:run',
   restoreBackup: 'backup:restore',
+  backupCopies: 'backup:copies',
+  restoreBackupCopy: 'backup:restore-copy',
+  verifyBackup: 'backup:verify',
+  revealBackup: 'backup:reveal',
   exportNote: 'export:note',
+  shareNote: 'share:note',
   exportLibrary: 'export:library',
   importNotes: 'import:notes',
   exportNotes: 'export:notes',
@@ -21,9 +26,33 @@ export const backupStatusSchema = z
     directory: z.string().nullable(),
     lastCompletedAt: z.string().datetime().nullable(),
     state: z.enum(['idle', 'running', 'error']),
+    // Why the last write failed, so the user knows what to fix.
+    problem: z.enum(['missing', 'permission', 'space', 'other']).optional(),
   })
   .strict();
 export type BackupStatus = z.output<typeof backupStatusSchema>;
+
+// A dated copy inside the backup folder. The id is its file name.
+export const backupCopyIdSchema = z.string().regex(/^\d{8}T\d{9}Z$/);
+export const backupCopySchema = z
+  .object({
+    id: backupCopyIdSchema,
+    completedAt: z.string().datetime(),
+    notes: z.number().int().nonnegative(),
+  })
+  .strict();
+export type BackupCopy = z.output<typeof backupCopySchema>;
+export const restoreBackupCopySchema = z
+  .object({ id: backupCopyIdSchema })
+  .strict();
+export const backupCheckSchema = z
+  .object({
+    notes: z.number().int().nonnegative(),
+    images: z.number().int().nonnegative(),
+    copies: z.number().int().nonnegative(),
+  })
+  .strict();
+export type BackupCheck = z.output<typeof backupCheckSchema>;
 
 export const restoreSummarySchema = z
   .object({
@@ -41,6 +70,13 @@ export const exportNoteSchema = z
   })
   .strict();
 export type ExportNoteInput = z.output<typeof exportNoteSchema>;
+
+// Share without choosing a file: the system share menu (macOS) or a formatted
+// copy that keeps headings, tables and images when pasted.
+export const shareNoteSchema = z
+  .object({ id: z.uuid(), as: z.enum(['text', 'pdf', 'formatted-copy']) })
+  .strict();
+export type ShareNoteInput = z.output<typeof shareNoteSchema>;
 
 export const exportResultDataSchema = z
   .object({
@@ -104,6 +140,11 @@ export const backupDirectoryResultSchema = transferResult(
   z.string().nullable(),
 );
 export const backupStatusResultSchema = transferResult(backupStatusSchema);
+export const backupCopiesResultSchema = transferResult(
+  z.array(backupCopySchema),
+);
+export const backupCheckResultSchema = transferResult(backupCheckSchema);
+export const emptyTransferResultSchema = transferResult(z.null());
 export const restoreResultSchema = transferResult(
   restoreSummarySchema.nullable(),
 );

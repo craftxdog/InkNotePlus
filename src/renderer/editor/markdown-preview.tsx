@@ -21,6 +21,7 @@ import Markdown, {
 } from 'react-markdown';
 import { managedImageUrlPattern } from '../../shared/images';
 import { parseImageDimensions } from './image-dimensions';
+import type { ElementContent } from 'hast';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { useWorkspace } from '../state/workspace-context';
@@ -288,7 +289,58 @@ function PreviewLink({
     </a>
   );
 }
+/** A paragraph with nothing but a URL becomes what an embed plugin shows. */
+function PreviewParagraph({
+  node,
+  children,
+  ...props
+}: ComponentProps<'p'> & ExtraProps) {
+  const url = loneUrl(node);
+  const Embedding = useSyncExternalStore(pluginMarkdown.subscribe, () =>
+    url ? pluginMarkdown.embedding(url) : null,
+  );
+  const paragraph = <p {...props}>{children}</p>;
+  return url && Embedding ? (
+    <div {...(props as ComponentProps<'div'>)} className="preview-embed">
+      <PluginEmbedBoundary key={url} fallback={paragraph}>
+        <Embedding href={url} />
+      </PluginEmbedBoundary>
+    </div>
+  ) : (
+    paragraph
+  );
+}
+function loneUrl(node: ExtraProps['node']) {
+  if (node?.children.length !== 1) return null;
+  const [link] = node.children;
+  if (link.type !== 'element' || link.tagName !== 'a') return null;
+  const { href } = link.properties;
+  const label = link.children.map((child) => textOf(child)).join('');
+  return typeof href === 'string' && label === href ? href : null;
+}
+function textOf(node: ElementContent): string {
+  return node.type === 'text'
+    ? node.value
+    : node.type === 'element'
+      ? node.children.map(textOf).join('')
+      : '';
+}
+/** A failing embed leaves the link in its place. */
+class PluginEmbedBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 const components: Components = {
+  p: PreviewParagraph,
   div: MarkdownAlert,
   pre: PreviewBlock,
   li: PreviewListItem,

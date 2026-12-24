@@ -148,4 +148,69 @@
     color: var(--text-color);
     background: var(--note-list-view-item-hover-background);
   }
+  .mde-side-panels {
+    display: flex;
+    min-block-size: 0;
+    overflow: hidden;
+    border-inline-start: 1px solid var(--internal-border-color);
+  }
+  .mde-side-panels:not(:has(> :not([class$='-hide']))) {
+    display: none;
+  }
+  .mde-side-panels > * {
+    position: relative;
+    box-sizing: border-box;
+  }
+  /* sidetoc measures Inkdrop's own page structure to size its list. */
+  .mde-side-panels .sidetoc-pane-wrapper {
+    inset-block: 0;
+  }
+  .preview-embed {
+    margin-block: 1em;
+  }
+  .preview-embed iframe {
+    display: block;
+    inline-size: 100%;
+    max-inline-size: 640px;
+    min-block-size: 344px;
+    border: 0;
+    border-radius: 10px;
+  }
+  .note-list-item-view,
+  .note-list-item-view > .content,
+  .note-list-item-view .description {
+    display: block;
+    min-inline-size: 0;
+  }
+  .note-list-item-view .header {
+    overflow: hidden;
+    color: var(--note-list-view-item-header-color);
+  }
+  .note-list-item-view .meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px 5px;
+    color: var(--note-list-view-item-date-color);
+  }
+  .note-list-item-view .date,
+  .note-list-item-view .task-progress-view {
+    white-space: nowrap;
+  }
+  .note-list-item-view .task-progress-view {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  /* Each tag wraps on its own, next to the date while there is room. */
+  .note-list-item-view .tag-list {
+    display: contents;
+  }
+  .note-list-item-view .header svg {
+    vertical-align: -2px;
+    margin-inline-end: 4px;
+  }
+  .note-list-item:has(> .note-list-item-view) {
+    padding: 1px 0;
+  }
 }

@@ -84,8 +84,6 @@ export const pluginDoneResultSchema = result(z.boolean());
 export const pluginBrowseInputSchema = z
   .object({
     query: z.string().trim().max(100).default(''),
-    page: z.number().int().min(0).max(100).default(0),
-    sort: z.enum(['majority', 'recency', 'newness']).default('majority'),
   })
   .strict();
 export type PluginBrowseInput = z.input<typeof pluginBrowseInputSchema>;
@@ -99,6 +97,16 @@ export const registryPluginSchema = z
   })
   .strict();
 export type RegistryPlugin = z.output<typeof registryPluginSchema>;
+
+/** Whether the catalog has a later release than the installed one. */
+export function isNewerVersion(available: string, installed: string) {
+  const parts = (version: string) =>
+    version.split('-')[0].split('.').map(Number);
+  const current = parts(installed);
+  for (const [index, part] of parts(available).entries())
+    if (part !== (current[index] ?? 0)) return part > (current[index] ?? 0);
+  return false;
+}
 export const pluginBrowseResultSchema = result(z.array(registryPluginSchema));
 export const pluginCatalogInstallResultSchema = result(
   pluginInstallResponseSchema,

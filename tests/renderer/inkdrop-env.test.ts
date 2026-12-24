@@ -248,6 +248,42 @@ describe('components, layouts and the modal hook', () => {
     expect(ui.getLayout('editor-toolbar')).toEqual([]);
   });
 
+  it('places plugin panels beside the editor, in the order they ask for', () => {
+    const env = host.envFor('sidetoc');
+    const Toc = () => null;
+    const First = () => null;
+    env.components.registerClass(Toc, 'SideTocPane');
+    env.components.registerClass(First, 'FirstPane');
+    env.layouts.insertComponentToLayoutAfter('mde', 'Editor', 'SideTocPane');
+    env.layouts.insertComponentToLayoutBefore(
+      'mde',
+      'SideTocPane',
+      'FirstPane',
+    );
+    const names = () => ui.getLayout('mde-side').map((entry) => entry.name);
+    expect(names()).toEqual(['FirstPane', 'SideTocPane']);
+    env.layouts.removeComponentFromLayout('mde', 'SideTocPane');
+    expect(names()).toEqual(['FirstPane']);
+  });
+
+  it('tells plugins the active theme and the link format hook', async () => {
+    const env = host.envFor('embed-x');
+    document.documentElement.style.colorScheme = 'dark';
+    expect(env.themes.getActiveThemes()[0].metadata.themeAppearance).toBe(
+      'dark',
+    );
+    const changed = vi.fn();
+    const listener = env.themes.onDidChangeActiveThemes(changed);
+    document.documentElement.dataset.theme = 'otro';
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    listener.dispose();
+    expect(
+      host
+        .module()
+        .editor.linkFormatsConfig.of({ getInitialFormats: () => [] }),
+    ).toBeTruthy();
+  });
+
   it("offers Inkdrop's Dialog, Modal and Button classes", () => {
     const env = host.envFor('mermaid');
     expect(typeof env.components.getComponentClass('Modal')).toBe('function');

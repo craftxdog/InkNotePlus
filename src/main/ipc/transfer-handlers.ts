@@ -1,4 +1,14 @@
-import { dialog, type BrowserWindow, type IpcMain } from 'electron';
+import {
+  ClipboardItem,
+  ShareMenu,
+  clipboard,
+  dialog,
+  shell,
+  type BrowserWindow,
+  type IpcMain,
+} from 'electron';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SqliteLibraryTransfer } from '../../infrastructure/sqlite/sqlite-library-transfer';
 import { failure, success, type Result } from '../../shared/ipc';
@@ -8,6 +18,8 @@ import {
   exportNoteSchema,
   exportNotesSchema,
   importNotesSchema,
+  restoreBackupCopySchema,
+  shareNoteSchema,
 } from '../../shared/transfer';
 import { z } from '../../shared/validation';
 import type { BackupService } from '../backup-service';
@@ -39,6 +51,12 @@ export function registerTransferHandlers(options: {
   const images = path.join(options.userData, 'images');
   let pending: { window: BrowserWindow; directory: string } | undefined;
   let exporting = false;
+  let shared: string | undefined;
+  const forgetShared = async () => {
+    const directory = shared;
+    shared = undefined;
+    if (directory) await rm(directory, { recursive: true, force: true });
+  };
 
   function handle<T, R>(
     channel: string,
@@ -108,22 +126,31 @@ export function registerTransferHandlers(options: {
       backup.status.directory,
     );
     if (!directory) return success(null);
-    return success(
-      await backup.restore(directory, async (notes) => {
-        if (window.isDestroyed()) return false;
-        const result = await dialog.showMessageBox(window, {
-          type: 'question',
-          title: 'Restaurar respaldo',
-          message: `¿Restaurar el respaldo con ${notes} notas?`,
-          detail:
-            'Se conservarán tus notas actuales. Las versiones diferentes del respaldo se añadirán como copias recuperadas.',
-          buttons: ['Cancelar', 'Restaurar'],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        return result.response === 1;
-      }),
-    );
+    return success(await backup.restore(directory, confirmRestore(window)));
+  });
+  handle(TRANSFER_CHANNELS.backupCopies, empty, async () =>
+    success(await backup.copies()),
+  );
+  handle(TRANSFER_CHANNELS.verifyBackup, empty, async () =>
+    success(await backup.check()),
+  );
+  handle(
+    TRANSFER_CHANNELS.restoreBackupCopy,
+    restoreBackupCopySchema,
+    async (window, { id }) => {
+      const { directory } = backup.status;
+      if (!directory) return failure('not_found');
+      return success(
+        await backup.restore(directory, confirmRestore(window), id),
+      );
+    },
+  );
+  handle(TRANSFER_CHANNELS.revealBackup, empty, async () => {
+    const { directory } = backup.status;
+    // openPath answers with a message instead of throwing.
+    if (!directory || (await shell.openPath(directory)))
+      return failure('not_found');
+    return success(null);
   });
   handle(
     TRANSFER_CHANNELS.exportNote,
@@ -170,6 +197,42 @@ export function registerTransferHandlers(options: {
         }
         return success({ path: file ?? null, notes: 1, missingAttachments });
       }),
+  );
+  handle(TRANSFER_CHANNELS.shareNote, shareNoteSchema, (window, { id, as }) =>
+    exportOnce(async () => {
+      const note = library.readNote(id);
+      if (!note) return failure('not_found');
+      if (as !== 'formatted-copy' && process.platform !== 'darwin')
+        return failure('unavailable');
+      if (as === 'text') {
+        new ShareMenu({
+          texts: [[note.title, note.body].filter(Boolean).join('\n\n')],
+        }).popup({ window });
+        return success(null);
+      }
+      const { renderNoteExport } = await import('../render-note-export');
+      const { html } = await renderNoteExport(
+        note,
+        options.getPreferences(),
+        images,
+      );
+      if (as === 'formatted-copy') {
+        await clipboard.write([
+          new ClipboardItem({ 'text/html': html, 'text/plain': note.body }),
+        ]);
+        return success(null);
+      }
+      // The receiving app reads the PDF later, so it lives until the next share
+      // or until InkNote closes.
+      await forgetShared();
+      shared = await mkdtemp(path.join(tmpdir(), 'inknote-share-'));
+      const file = path.join(shared, `${exportName(note.title)}.pdf`);
+      const { printNote } = await import('../print-note');
+      if (window.isDestroyed() || !(await printNote(html, window, file)))
+        return success(null);
+      new ShareMenu({ filePaths: [file] }).popup({ window });
+      return success(null);
+    }),
   );
   handle(TRANSFER_CHANNELS.exportLibrary, empty, (window) =>
     exportOnce(async () => {
@@ -276,9 +339,27 @@ export function registerTransferHandlers(options: {
       }),
   );
   return {
-    dispose: () => channels.forEach((channel) => ipc.removeHandler(channel)),
+    dispose: () => {
+      channels.forEach((channel) => ipc.removeHandler(channel));
+      void forgetShared().catch(() => {});
+    },
   };
 }
+
+const confirmRestore = (window: BrowserWindow) => async (notes: number) => {
+  if (window.isDestroyed()) return false;
+  const result = await dialog.showMessageBox(window, {
+    type: 'question',
+    title: 'Restaurar respaldo',
+    message: `¿Restaurar el respaldo con ${notes} notas?`,
+    detail:
+      'Se conservarán tus notas actuales. Las versiones diferentes del respaldo se añadirán como copias recuperadas.',
+    buttons: ['Cancelar', 'Restaurar'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return result.response === 1;
+};
 
 async function chooseDirectory(
   window: BrowserWindow,

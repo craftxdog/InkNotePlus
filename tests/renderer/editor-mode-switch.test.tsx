@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { App } from '../../src/renderer/app';
 import { SettingsDialog } from '../../src/renderer/components/settings-dialog';
@@ -25,6 +31,17 @@ it('shows the mode selector in the top bar by default', async () => {
   const { group } = await openNote('top');
   expect(group.closest('.editor-topbar')).not.toBeNull();
   expect(group.classList.contains('editor-mode-switch--side')).toBe(false);
+});
+
+it('reports saving only in the status bar, away from the mode selector', async () => {
+  const { store, group } = await openNote('top');
+  const topbar = group.closest('.editor-topbar');
+  const before = topbar?.textContent;
+  const state = document.querySelector('.editor-statusbar [role="status"]');
+  expect(state?.textContent).toBe('Guardado localmente');
+  act(() => store.getState().updateDraft({ body: 'Texto nuevo' }));
+  expect(state?.textContent).toBe('Autoguardado pendiente');
+  expect(topbar?.textContent).toBe(before);
 });
 
 it('can show it as a vertical bar on the right edge of the visible panes', async () => {

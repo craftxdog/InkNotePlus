@@ -37,7 +37,9 @@ export function hostModules(host: InkdropHost): Record<string, unknown> {
     'event-kit': eventKit,
     '@codemirror/state': codemirrorState,
     '@codemirror/view': codemirrorView,
-    '@codemirror/language': codemirrorLanguage,
+    // The editor already draws the fold arrows. A plugin that adds them for
+    // Inkdrop, such as code-fold, would show a second column.
+    '@codemirror/language': { ...codemirrorLanguage, foldGutter: () => [] },
     '@codemirror/commands': codemirrorCommands,
     '@codemirror/search': codemirrorSearch,
     react: React,

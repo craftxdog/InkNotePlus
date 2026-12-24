@@ -224,3 +224,40 @@ it('leaves icons from other completion sources alone and ignores unknown icon na
       completionIcon({ label: 'external', type }, view.state, view),
     ).toBeNull();
 });
+
+it.each([
+  ['- /', '- ', '  '],
+  ['1. /', '1. ', '   '],
+  ['- [ ] /', '- [ ] ', '  '],
+  ['> /', '> ', '> '],
+  ['> - /', '> - ', '>   '],
+  ['> > 2) /', '> > 2) ', '> >    '],
+])(
+  'offers slash commands after %j and continues inside it',
+  async (doc, start, next) => {
+    const view = await complete(doc);
+    const index = currentCompletions(view.state).findIndex(
+      (option) => option.label === 'Bloque de código',
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    view.dispatch({ effects: setSelectedCompletion(index) });
+    await vi.waitFor(() => expect(acceptCompletion(view)).toBe(true));
+    const lines = view.state.doc.toString().split('\n');
+    expect(lines[0].startsWith(`${start}\`\`\``)).toBe(true);
+    expect(lines[2]).toBe(`${next}\`\`\``);
+  },
+);
+
+it.each(['- texto /', '> texto /', '-/', 'a - /'])(
+  'does not offer slash commands in the middle of the text: %s',
+  async (doc) => {
+    const view = createView(doc);
+    const [source] = view.state.languageDataAt<CompletionSource>(
+      'autocomplete',
+      doc.length,
+    );
+    expect(
+      await source(new CompletionContext(view.state, doc.length, true)),
+    ).toBeNull();
+  },
+);

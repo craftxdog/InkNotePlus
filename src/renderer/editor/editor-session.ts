@@ -1,15 +1,47 @@
 import { EditorSelection } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { z } from '../../shared/validation';
 
 const coordinate = z.number().finite().min(0).max(1_000_000_000);
 const snapshotSchema = z.object({
   anchor: coordinate.int(),
   head: coordinate.int(),
-  top: coordinate,
+  // The document position of the first visible line, and how far into it.
+  // Heights change with the window, the font and the wrapping; this does not.
+  line: coordinate.int(),
+  offset: coordinate,
   left: coordinate,
   previewTop: coordinate,
+  savedAt: z.number().nonnegative(),
 });
+const prefix = 'inknote.editor-session.';
+
+/** Keeps the reading position of the notes opened most recently. */
+export function forgetOldEditorSessions(storage: Storage, limit = 200) {
+  try {
+    const sessions: { key: string; savedAt: number }[] = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (!key?.startsWith(prefix)) continue;
+      const { savedAt } = readSnapshot(storage, key) ?? { savedAt: 0 };
+      sessions.push({ key, savedAt });
+    }
+    sessions.sort((a, b) => b.savedAt - a.savedAt);
+    for (const { key } of sessions.slice(limit)) storage.removeItem(key);
+  } catch {
+    // Positions are a convenience; the notes open without them.
+  }
+}
+
+function readSnapshot(storage: Storage, key: string) {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw || raw.length >= 1024) return;
+    return snapshotSchema.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return;
+  }
+}
 
 export function connectEditorSession(
   view: EditorView,
@@ -17,50 +49,67 @@ export function connectEditorSession(
   noteId: string,
   storage: Storage,
 ) {
-  const key = `inknote.editor-session.${noteId}`;
+  const key = `${prefix}${noteId}`;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const raw = storage.getItem(key);
-    const parsed =
-      raw && raw.length < 1024
-        ? snapshotSchema.safeParse(JSON.parse(raw))
-        : null;
-    if (parsed?.success) {
-      const saved = parsed.data;
-      view.dispatch({
-        selection: EditorSelection.single(
-          Math.min(view.state.doc.length, saved.anchor),
-          Math.min(view.state.doc.length, saved.head),
-        ),
-      });
-      view.requestMeasure({
-        read: () => saved,
-        write(position) {
-          view.scrollDOM.scrollTop = position.top;
-          view.scrollDOM.scrollLeft = position.left;
-          preview.scrollTop = position.previewTop;
-        },
-      });
-    }
-  } catch {
-    // Expired or unavailable browser state must not block the note.
+  // A preview shown on its own has no height until its Markdown is rendered.
+  let pendingPreviewTop: number | null = null;
+  const saved = readSnapshot(storage, key);
+  let editorAt = {
+    line: saved?.line ?? 0,
+    offset: saved?.offset ?? 0,
+    left: saved?.left ?? 0,
+  };
+  let previewTop = saved?.previewTop ?? 0;
+  if (saved) {
+    const clamp = (position: number) =>
+      Math.min(view.state.doc.length, position);
+    pendingPreviewTop = saved.previewTop;
+    view.dispatch({
+      selection: EditorSelection.single(clamp(saved.anchor), clamp(saved.head)),
+      effects: EditorView.scrollIntoView(clamp(saved.line), {
+        y: 'start',
+        yMargin: -saved.offset,
+      }),
+    });
+    view.requestMeasure({
+      read: () => saved,
+      write(position) {
+        view.scrollDOM.scrollLeft = position.left;
+        preview.scrollTop = position.previewTop;
+      },
+    });
   }
   const save = () => {
     clearTimeout(timer);
     const { anchor, head } = view.state.selection.main;
+    // A hidden pane reports 0, so it keeps the position it had when visible.
+    if (view.scrollDOM.clientHeight) {
+      const top = Math.max(
+        0,
+        view.scrollDOM.scrollTop - view.documentPadding.top,
+      );
+      const line = view.lineBlockAtHeight(top);
+      editorAt = {
+        line: line.from,
+        offset: Math.max(0, top - line.top),
+        left: view.scrollDOM.scrollLeft,
+      };
+    }
+    if (preview.clientHeight && pendingPreviewTop === null)
+      previewTop = preview.scrollTop;
     try {
       storage.setItem(
         key,
         JSON.stringify({
           anchor,
           head,
-          top: view.scrollDOM.scrollTop,
-          left: view.scrollDOM.scrollLeft,
-          previewTop: preview.scrollTop,
+          ...editorAt,
+          previewTop,
+          savedAt: Date.now(),
         }),
       );
     } catch {
-      // SQLite remains the authoritative note store if session storage is full.
+      // SQLite remains the authoritative note store if this storage is full.
     }
   };
   const schedule = () => {
@@ -73,6 +122,12 @@ export function connectEditorSession(
   window?.addEventListener('beforeunload', save);
   return {
     schedule,
+    previewRendered() {
+      if (pendingPreviewTop === null) return;
+      const top = pendingPreviewTop;
+      pendingPreviewTop = null;
+      preview.scrollTop = top;
+    },
     destroy() {
       save();
       view.scrollDOM.removeEventListener('scroll', schedule);

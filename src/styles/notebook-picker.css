@@ -10,9 +10,9 @@
     gap: var(--6px);
     min-inline-size: 0;
     max-inline-size: 100%;
-    padding: var(--4px) 0;
+    padding: 3px 8px;
     border: 0;
-    border-radius: var(--4px);
+    border-radius: 8px;
     background: transparent;
     color: var(--text-color);
     font-weight: var(--inline-dropdown-text-font-weight);

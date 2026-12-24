@@ -211,7 +211,7 @@ export function NotebookTree({
               void reorder({ id: target.drag.id, ...target.placement });
           }}
           style={{
-            paddingInlineStart: `min(calc(var(--16px) + ${depth} * var(--16px)), 45%)`,
+            paddingInlineStart: `min(calc(8px + ${depth} * var(--16px)), 45%)`,
           }}
           onContextMenu={(event) => {
             event.preventDefault();

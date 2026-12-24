@@ -1,4 +1,5 @@
 import { z } from '../../shared/validation';
+import { notebookScopeSchema } from '../../shared/ipc';
 import { noteStatusSchema } from '../../shared/note-metadata';
 import { tagNameSchema } from '../../shared/tags';
 import type { WorkspaceState } from './workspace-types';
@@ -9,7 +10,7 @@ const sessionSchema = z.object({
     z.object({ type: z.literal('all') }),
     z.object({ type: z.literal('templates') }),
     z.object({ type: z.literal('trash') }),
-    z.object({ type: z.literal('notebook'), id: z.uuid() }),
+    z.object({ type: z.literal('notebook'), id: notebookScopeSchema }),
     z.object({ type: z.literal('status'), status: noteStatusSchema }),
     z.object({ type: z.literal('tag'), name: tagNameSchema }),
   ]),
@@ -72,5 +73,13 @@ export function writeWorkspaceSession(storage: Storage, state: WorkspaceState) {
     );
   } catch {
     // A full or unavailable session store must not interrupt note editing.
+  }
+}
+
+export function clearWorkspaceSession(storage: Storage) {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Nothing is stored when the storage is unavailable.
   }
 }

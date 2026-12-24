@@ -36,7 +36,11 @@ import {
   FileDown,
   Printer,
 } from 'lucide-react';
-import { imageAtCursor, resizeCurrentImage } from '../editor/image-dimensions';
+import {
+  imageAtCursor,
+  imageWidths,
+  resizeCurrentImage,
+} from '../editor/image-dimensions';
 import {
   insertManagedImages,
   type ImageImportError,
@@ -62,6 +66,8 @@ import { NotebookPicker } from './notebook-picker';
 import { UiSlot } from '../extensions/ui-slots';
 import { NoteTrashActions } from './note-trash-actions';
 import { NoteOutlinePanel } from './note-outline-panel';
+import { EmptyState } from './empty-state';
+import { ShareActions, ShareMenu } from './share-menu';
 import { PreviewFindBar } from './preview-find-bar';
 import {
   jumpToNoteLine,
@@ -97,6 +103,8 @@ export function DocumentWorkspace({
   const preferences = useWorkspace((state) => state.preferences);
   const updatePreferences = useWorkspace((state) => state.updatePreferences);
   const notes = useWorkspace((state) => state.noteList.notes);
+  const createNote = useWorkspace((state) => state.createNote);
+  const openPalette = useWorkspace((state) => state.setCommandPaletteOpen);
   const isSaving = useWorkspace((state) => state.noteList.isSaving);
   const updateDraft = useWorkspace((state) => state.updateDraft);
   const save = useWorkspace((state) => state.saveDraft);
@@ -131,6 +139,9 @@ export function DocumentWorkspace({
     null,
   );
   const [floatingToolbar, setFloatingToolbar] = useState<HTMLElement | null>(
+    null,
+  );
+  const [imageToolbarHost, setImageToolbarHost] = useState<HTMLElement | null>(
     null,
   );
   const [imageError, setImageError] = useState<ImageImportError>(null);
@@ -191,10 +202,15 @@ export function DocumentWorkspace({
   const index = notes.findIndex((note) => note.id === draft.noteId);
   const current = notes[index];
   const inTrash = navigation.type === 'trash';
+  const words = useMemo(
+    () => draft.body.match(/\S+/gu)?.length ?? 0,
+    [draft.body],
+  );
   const mode = preferences.editorMode;
   useLayoutEffect(() => {
-    if (floatingToolbar || tableToolbarHost) view.current?.requestMeasure();
-  }, [floatingToolbar, tableToolbarHost]);
+    if (floatingToolbar || tableToolbarHost || imageToolbarHost)
+      view.current?.requestMeasure();
+  }, [floatingToolbar, tableToolbarHost, imageToolbarHost]);
   const renderFormatting = (floating: boolean) => (
     <FormatToolbar
       ai={preferences.aiEnabled}
@@ -212,6 +228,7 @@ export function DocumentWorkspace({
   const previewRendered = useCallback(
     (body: string) => {
       renderedBody.current = body;
+      position.current?.previewRendered();
       const instance = view.current;
       // Match CodeMirror's actual immutable document, including LF/CRLF
       // normalization, rather than the last React render of the draft.
@@ -331,7 +348,13 @@ export function DocumentWorkspace({
       data-editor-mode={mode}
       data-mode-switch={preferences.editorModeSwitchPlacement}
       data-readable-width={preferences.readableLineLength}
-      style={{ '--editor-ratio': `${splitRatio}%` } as CSSProperties}
+      // Shares of the room a plugin's side panel leaves, not of the window.
+      style={
+        {
+          '--editor-share': `${splitRatio}fr`,
+          '--preview-share': `${100 - splitRatio}fr`,
+        } as CSSProperties
+      }
     >
       <header className="editor-topbar window-drag-region">
         <div className="editor-navigation">
@@ -370,13 +393,6 @@ export function DocumentWorkspace({
         </div>
         {modeSwitchPlacement === 'top' && modeSwitch}
         <div className="editor-actions">
-          <span className="save-status" role="status">
-            {isSaving
-              ? 'Guardando…'
-              : draft.isDirty
-                ? 'Autoguardado pendiente'
-                : ''}
-          </span>
           <IconButton
             icon={ListTree}
             label="Esquema de la nota"
@@ -392,6 +408,9 @@ export function DocumentWorkspace({
               void save();
             }}
           />
+          {preferences.showShareButton && (
+            <ShareMenu disabled={!draft.noteId || inTrash} />
+          )}
           <details className="editor-more">
             <summary aria-label="Más acciones" title="Más acciones">
               <MoreVertical size={20} />
@@ -474,6 +493,9 @@ export function DocumentWorkspace({
                   <Trash2 size={16} />
                   Mover a papelera
                 </button>
+              )}
+              {!preferences.showShareButton && (
+                <ShareActions disabled={!draft.noteId || inTrash} />
               )}
               {exportActions.map(({ format, label, icon: Icon }) => (
                 <button
@@ -635,6 +657,7 @@ export function DocumentWorkspace({
                   onInsertImage={() => void insertImage()}
                   onFloatingToolbar={setFloatingToolbar}
                   onTableToolbar={setTableToolbarHost}
+                  onImageToolbar={setImageToolbarHost}
                   noteLinks={noteLinks}
                   fetchLinkTitle={store.getState().fetchLinkTitle}
                   aiSuggest={(input) => {
@@ -687,14 +710,16 @@ export function DocumentWorkspace({
                       instance.state.doc.eq(instance.state.toText(body))
                         ? instance.state.doc
                         : null;
-                    setImageSelected(!!instance && !!imageAtCursor(instance));
+                    setImageSelected(
+                      !!instance && !!imageAtCursor(instance.state),
+                    );
                     // Bind to the actual view lifecycle, including StrictMode's replay.
                     if (instance && preview.current) {
                       position.current = connectEditorSession(
                         instance,
                         preview.current,
                         draft.noteId!,
-                        sessionStorage,
+                        localStorage,
                       );
                       sync.current = createScrollSync(
                         instance,
@@ -715,7 +740,7 @@ export function DocumentWorkspace({
                     position.current?.schedule();
                     sync.current?.editorChanged(selectionChanged, changes);
                     if (view.current) {
-                      setImageSelected(!!imageAtCursor(view.current));
+                      setImageSelected(!!imageAtCursor(view.current.state));
                       if (store.getState().outlineOpen && mode !== 'preview')
                         followEditorLine();
                     }
@@ -742,6 +767,9 @@ export function DocumentWorkspace({
                 onRendered={previewRendered}
               />
             </aside>
+            <div className="mde-side-panels">
+              <UiSlot name="mde-side" />
+            </div>
             {previewFindOpen && mode !== 'edit' && preview.current && (
               <PreviewFindBar
                 pane={preview.current}
@@ -772,6 +800,30 @@ export function DocumentWorkspace({
               />,
               tableToolbarHost,
             )}
+          {imageToolbarHost &&
+            mode !== 'preview' &&
+            createPortal(
+              <div
+                role="toolbar"
+                aria-label="Tamaño de imagen"
+                className="image-toolbar"
+              >
+                {imageWidths.map((width) => (
+                  <button
+                    key={width}
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (view.current) resizeCurrentImage(view.current, width);
+                    }}
+                  >
+                    {width === 'auto' ? 'Automático' : width}
+                  </button>
+                ))}
+              </div>,
+              imageToolbarHost,
+            )}
           {floatingToolbar &&
             mode !== 'preview' &&
             createPortal(
@@ -780,15 +832,16 @@ export function DocumentWorkspace({
               </div>,
               floatingToolbar,
             )}
-          <footer className="editor-statusbar">
+          <footer
+            className="editor-statusbar"
+            hidden={!preferences.showStatusBar}
+          >
             <span>{draft.body.length.toLocaleString()} caracteres</span>
-            <span>
-              {draft.body.trim() ? draft.body.trim().split(/\s+/u).length : 0}{' '}
-              palabras
-            </span>
+            <span>{words} palabras</span>
+            <span>{Math.max(1, Math.round(words / 220))} min de lectura</span>
             <span>Markdown</span>
             <UiSlot name="editor-status-bar" />
-            <span className="editor-save-state">
+            <span className="editor-save-state" role="status">
               {isSaving
                 ? 'Guardando…'
                 : draft.isDirty
@@ -799,12 +852,40 @@ export function DocumentWorkspace({
         </>
       ) : (
         <div className="workspace-empty">
-          <BookOpen size={32} strokeWidth={1.2} />
-          <h2>Tu espacio de escritura</h2>
-          <p>Selecciona una nota o crea una nueva.</p>
-          <button type="button" className="button" onClick={onToggleSidebar}>
-            Abrir biblioteca
-          </button>
+          <EmptyState
+            icon={BookOpen}
+            size="large"
+            title="Tu espacio de escritura"
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => void createNote()}
+                >
+                  Nueva nota
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => openPalette(true)}
+                >
+                  Buscar o ir a…
+                </button>
+                {onShowNotes && (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={onToggleSidebar}
+                  >
+                    Abrir biblioteca
+                  </button>
+                )}
+              </>
+            }
+          >
+            Selecciona una nota de la lista o empieza una nueva.
+          </EmptyState>
         </div>
       )}
       <UiSlot name="editor" />

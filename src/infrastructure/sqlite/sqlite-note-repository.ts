@@ -16,7 +16,6 @@ import type {
   SearchNotesInput,
   UpdateNoteInput,
 } from '../../domain/note';
-import type { NoteSyncOutbox } from '../../domain/sync';
 import { maxNoteTags } from '../../shared/tags';
 import { SqliteSyncOutbox } from './sqlite-sync-outbox';
 import { withSqliteWrite } from './database';
@@ -55,7 +54,10 @@ const noteColumns = `
   notes.metadata_json AS metadataJson
 `;
 
-type NoteSyncRecorder = Pick<NoteSyncOutbox, 'recordNote'>;
+type NoteSyncRecorder = { recordNote(note: Note): unknown };
+
+// Synchronization compares whole documents, so the app keeps no operation log.
+export const noOperationLog: NoteSyncRecorder = { recordNote() {} };
 
 export class SqliteNoteRepository implements NoteRepository {
   constructor(

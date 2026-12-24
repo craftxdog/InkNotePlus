@@ -1,5 +1,6 @@
 import { Component, createContext, useContext, type ReactNode } from 'react';
 import { useStore } from 'zustand';
+import { createStore } from 'zustand/vanilla';
 import { UiRegistry, type UiLayout } from './ui-registry';
 
 const UiContext = createContext<UiRegistry | null>(null);
@@ -15,6 +16,13 @@ export function UiProvider({
 /** The window's layout registry, which native plugins also extend. */
 export function useUiRegistry() {
   return useContext(UiContext);
+}
+const noStore = createStore(() => ({ revision: 0 }));
+/** A component a plugin registered to replace one of InkNote's views. */
+export function usePluginComponent(name: string) {
+  const registry = useContext(UiContext);
+  useStore(registry?.store ?? noStore, (state) => state.revision);
+  return registry?.getComponentClass(name);
 }
 export function UiSlot({ name }: { name: UiLayout }) {
   const registry = useContext(UiContext);
@@ -37,7 +45,7 @@ function RegisteredSlot({
       </ExtensionBoundary>
     ));
 }
-class ExtensionBoundary extends Component<
+export class ExtensionBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }
 > {

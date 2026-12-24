@@ -56,6 +56,11 @@ const checks = [
     `--binary=${binary}`,
   ],
   [
+    'Reopening at the same line, floating bars, find and tags',
+    'smoke-daily-use.mjs',
+    `--binary=${binary}`,
+  ],
+  [
     '3000-note load, search and reload',
     'smoke-scale.mjs',
     `--binary=${binary}`,

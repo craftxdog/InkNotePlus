@@ -1,8 +1,13 @@
-import { createContext } from 'react';
+import { createContext, type ComponentType } from 'react';
 
 // Inkdrop's `markdownRenderer`: plugins push remark or rehype plugins into
 // these lists (or assign new ones) and the preview renders with them.
 type PluginList = unknown[];
+interface EmbeddingProvider {
+  id: string;
+  test(url: string): boolean;
+  getComponent(): ComponentType<{ href?: string }>;
+}
 
 export function createMarkdownRenderer() {
   let version = 0;
@@ -41,7 +46,19 @@ export function createMarkdownRenderer() {
   });
   let remark = observed([]);
   let rehype = observed([]);
+  // Inkdrop's embeddings: a link alone in its paragraph shows its content.
+  const providers = new Map<string, EmbeddingProvider>();
+  const embeddings = {
+    register(provider: EmbeddingProvider) {
+      providers.set(provider.id, provider);
+      changed();
+    },
+    unregister(id: string) {
+      if (providers.delete(id)) changed();
+    },
+  };
   const markdownRenderer = {
+    embeddings,
     remarkCodeComponents: codeComponents,
     // What the preview tells code components; InkNote has no print mode.
     Context: createContext({ printMode: false }),
@@ -67,6 +84,16 @@ export function createMarkdownRenderer() {
       return () => void listeners.delete(listener);
     },
     version: () => version,
+    embedding(url: string) {
+      for (const provider of providers.values()) {
+        try {
+          if (provider.test(url)) return provider.getComponent();
+        } catch {
+          // A failing provider leaves the link as it is.
+        }
+      }
+      return null;
+    },
     codeComponent: (language: string) => codeComponents[language] ?? null,
   };
 }

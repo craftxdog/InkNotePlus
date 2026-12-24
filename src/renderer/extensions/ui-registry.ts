@@ -21,6 +21,8 @@ export const uiLayouts = [
   'editor-status-bar',
   'editor-floating-actions',
   'mde',
+  // Panels a plugin places next to the editor and the preview.
+  'mde-side',
   'modal',
 ] as const;
 export type UiLayout = (typeof uiLayouts)[number];
@@ -84,6 +86,7 @@ export class UiRegistry {
     owner: string,
     layout: UiLayout,
     name: string,
+    near?: { name: string; side: 'before' | 'after' },
   ): Disposable {
     if (
       !uiLayouts.includes(layout) ||
@@ -94,7 +97,19 @@ export class UiRegistry {
     )
       throw new Error('Invalid layout contribution.');
     const placement = { owner, layout, name, token: Symbol(name) };
-    this.placements = [...this.placements, placement];
+    // Next to another plugin's component when it is there; otherwise at the
+    // edge of the layout on that side.
+    const reference = this.placements.findIndex(
+      (item) => item.layout === layout && item.name === near?.name,
+    );
+    const index = !near
+      ? this.placements.length
+      : near.side === 'before'
+        ? Math.max(reference, 0)
+        : reference < 0
+          ? this.placements.length
+          : reference + 1;
+    this.placements = this.placements.toSpliced(index, 0, placement);
     this.changed();
     return {
       dispose: () => {

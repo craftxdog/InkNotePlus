@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, renameSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { maxBodyLength, maxTitleLength, noteSchema } from '../shared/ipc';
+import type { BackupCheck, BackupCopy } from '../shared/transfer';
 import { tagRecordSchema, type TagRecord } from '../shared/tags';
 import { z } from '../shared/validation';
 import {
@@ -25,6 +26,7 @@ import {
 } from './transfer-files';
 
 const maxIndexBytes = 128 * 1024 * 1024;
+const backupFolder = 'InkNote Backup';
 const backedUpNoteSchema = noteSchema.extend({
   title: z.string().max(maxTitleLength),
   body: z.string().max(maxBodyLength),
@@ -59,6 +61,12 @@ const manifestSchema = z.discriminatedUnion('version', [
 type Manifest = z.output<typeof manifestSchema>;
 type ManifestFile = { manifest: Manifest; json: string };
 
+/** Days of dated copies kept next to the live backup. */
+export const maxBackupCopies = 14;
+const copyFileName = /^(\d{8}T\d{9}Z)\.json$/;
+const copyId = (completedAt: string) =>
+  new Date(completedAt).toISOString().replace(/[-:.]/g, '');
+
 export class BackupFiles {
   constructor(
     private readonly library: SqliteLibraryTransfer,
@@ -71,7 +79,7 @@ export class BackupFiles {
   ): Promise<{ directory: string; completedAt: string }> {
     const location = await realpath(parent);
     await this.requireOutsideProfile(location);
-    const directory = await makeUniqueDirectory(location, 'InkNote Backup');
+    const directory = await makeUniqueDirectory(location, backupFolder);
     try {
       const layout = backupLayout(directory);
       await mkdir(path.dirname(layout.manifest), { mode: 0o700 });
@@ -92,6 +100,23 @@ export class BackupFiles {
       await rm(directory, { recursive: true, force: true });
       throw error;
     }
+  }
+
+  // Choosing the same place again continues its backup instead of leaving a
+  // second folder behind. A backup owned by another profile is never touched.
+  async open(
+    selection: string,
+  ): Promise<{ directory: string; completedAt: string }> {
+    const location = await realpath(selection);
+    let parent = location;
+    for (const directory of [location, path.join(location, backupFolder)]) {
+      const existing = await readManifest(directory).catch(() => null);
+      if (existing?.manifest.owner === this.owner)
+        return { directory, completedAt: await this.update(directory, true) };
+      // Never nest a new backup inside someone else's.
+      if (existing && directory === location) parent = path.dirname(location);
+    }
+    return this.create(parent);
   }
 
   async update(directory: string, verify = false): Promise<string> {
@@ -181,6 +206,10 @@ export class BackupFiles {
       return previous.completedAt;
     }
     const completedAt = new Date().toISOString();
+    // The first change of a day keeps the previous day's last state, so a
+    // mistake can be undone even after the live backup has mirrored it.
+    if (index && localDay(index.manifest.completedAt) !== localDay(completedAt))
+      await this.saveCopy(layout, index);
     const manifest: Manifest = {
       format: 'inknote-backup',
       version: 2,
@@ -200,19 +229,80 @@ export class BackupFiles {
 
     // Each changed document is written before publishing its manifest. Old
     // revisions are disposable only after that commit.
-    if (previous) {
-      const currentNotes = new Set(notes.map(noteFileName));
-      const obsolete = previous.notes
-        .filter((note) => !currentNotes.has(noteFileName(note)))
-        .map((note) => noteFile(layout, note));
-      if (previous.notebooks !== notebooks)
-        obsolete.push(notebookFile(layout, previous.notebooks));
-      if (previous.tags && previous.tags !== tags)
-        obsolete.push(tagFile(layout, previous.tags));
-      for (const file of obsolete)
-        await rm(file, { force: true }).catch(() => {});
-    }
+    if (previous) await this.removeUnused(layout, manifest, [previous]);
     return completedAt;
+  }
+
+  private async saveCopy(layout: Layout, { manifest, json }: ManifestFile) {
+    await mkdir(layout.copies, { recursive: true, mode: 0o700 });
+    await requireDirectory(layout.copies);
+    await writeAtomic(copyFile(layout, copyId(manifest.completedAt)), json);
+  }
+
+  /** Keeps the live backup as today's dated copy. */
+  async keepCopy(directory: string): Promise<void> {
+    const layout = await checkedLayout(directory);
+    await this.saveCopy(layout, await readManifest(directory));
+  }
+
+  async listCopies(directory: string): Promise<BackupCopy[]> {
+    const layout = await checkedLayout(directory);
+    return (await readCopies(layout)).map(({ id, manifest }) => ({
+      id,
+      completedAt: manifest.completedAt,
+      notes: manifest.notes.length,
+    }));
+  }
+
+  /** Reads every file back and compares it with its checksum. */
+  async check(directory: string): Promise<BackupCheck> {
+    const { notes, manifest, images } = await this.read(directory);
+    const layout = await checkedLayout(directory);
+    const copies = await readCopies(layout);
+    for (const { id } of copies) await this.read(directory, id);
+    const names = new Set([
+      ...manifest.images,
+      ...copies.flatMap((copy) => copy.manifest.images),
+    ]);
+    for (const name of names) await readManagedImage(images, name);
+    return { notes: notes.length, images: names.size, copies: copies.length };
+  }
+
+  // Drops the oldest copies, then the files that no manifest refers to.
+  private async removeUnused(
+    layout: Layout,
+    current: Manifest,
+    replaced: Manifest[],
+  ) {
+    let copies: Awaited<ReturnType<typeof readCopies>>;
+    try {
+      copies = await readCopies(layout, true);
+    } catch {
+      // Without knowing what the copies need, keep every file.
+      return;
+    }
+    const days = new Set<string>();
+    const kept: Manifest[] = [current];
+    const expired: Manifest[] = [...replaced];
+    for (const { id, manifest } of copies) {
+      const day = localDay(manifest.completedAt);
+      if (!days.has(day) && days.size < maxBackupCopies) {
+        days.add(day);
+        kept.push(manifest);
+        continue;
+      }
+      try {
+        await rm(copyFile(layout, id), { force: true });
+        expired.push(manifest);
+      } catch {
+        kept.push(manifest);
+      }
+    }
+    const used = new Set(kept.flatMap((item) => manifestFiles(layout, item)));
+    for (const file of new Set(
+      expired.flatMap((item) => manifestFiles(layout, item)),
+    ))
+      if (!used.has(file)) await rm(file, { force: true }).catch(() => {});
   }
 
   private async commitManifest(
@@ -243,10 +333,11 @@ export class BackupFiles {
     }
   }
 
-  async read(directory: string) {
+  async read(directory: string, copy?: string) {
     const root = await realpath(directory);
-    const { manifest, json: original } = await readManifest(root);
     const layout = await checkedLayout(root);
+    const source = copy ? copyFile(layout, copy) : layout.manifest;
+    const { manifest, json: original } = await readManifest(root, source);
     const books = await readRegularFile(
       notebookFile(layout, manifest.notebooks),
       maxIndexBytes,
@@ -288,7 +379,7 @@ export class BackupFiles {
     }
     if (new Set(manifest.images).size !== manifest.images.length)
       throw new Error('Duplicate attachment.');
-    const latest = await readRegularFile(layout.manifest, maxIndexBytes);
+    const latest = await readRegularFile(source, maxIndexBytes);
     if (latest.toString() !== original)
       throw new Error('Backup is being updated.');
     return { notebooks, notes, tags, manifest, images: layout.images };
@@ -342,6 +433,7 @@ function backupLayout(directory: string) {
     notes: path.join(directory, 'data', 'notes'),
     trash: path.join(directory, '_deleted', 'notes'),
     images: path.join(directory, 'data', 'images'),
+    copies: path.join(directory, 'state', 'copies'),
   };
 }
 type Layout = ReturnType<typeof backupLayout>;
@@ -362,13 +454,49 @@ async function checkedLayout(directory: string): Promise<Layout> {
   return layout;
 }
 
-async function readManifest(directory: string): Promise<ManifestFile> {
+async function readManifest(
+  directory: string,
+  manifest = backupLayout(directory).manifest,
+): Promise<ManifestFile> {
   await requireDirectory(directory);
-  const { manifest } = backupLayout(directory);
   await requireDirectory(path.dirname(manifest));
   const json = (await readRegularFile(manifest, maxIndexBytes)).toString();
   return { manifest: manifestSchema.parse(JSON.parse(json)), json };
 }
+
+const copyFile = (layout: Layout, id: string) =>
+  path.join(layout.copies, `${id}.json`);
+
+// Newest first. A damaged copy is skipped unless the caller must know them all.
+async function readCopies(layout: Layout, strict = false) {
+  const names = await readdir(layout.copies).catch((error: unknown) => {
+    if (hasFileError(error, 'ENOENT')) return [];
+    throw error;
+  });
+  const copies: { id: string; manifest: Manifest }[] = [];
+  for (const name of names.sort().reverse()) {
+    const id = copyFileName.exec(name)?.[1];
+    if (!id) continue;
+    try {
+      const json = await readRegularFile(copyFile(layout, id), maxIndexBytes);
+      copies.push({
+        id,
+        manifest: manifestSchema.parse(JSON.parse(json.toString())),
+      });
+    } catch (error) {
+      if (strict) throw error;
+    }
+  }
+  return copies;
+}
+
+const localDay = (time: string) => new Date(time).toDateString();
+
+const manifestFiles = (layout: Layout, manifest: Manifest) => [
+  ...manifest.notes.map((note) => noteFile(layout, note)),
+  notebookFile(layout, manifest.notebooks),
+  ...(manifest.tags ? [tagFile(layout, manifest.tags)] : []),
+];
 
 function noteFileName(note: NoteVersion & { sha256?: string }): string {
   // Version 2 writes new content before switching the manifest. Never replace

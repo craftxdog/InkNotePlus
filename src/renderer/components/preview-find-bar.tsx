@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import {
   clearPreviewMatches,
   findPreviewMatches,
@@ -65,30 +65,33 @@ export function PreviewFindBar({
   }, [pane, query]);
   return (
     <div className="preview-find" role="search">
-      <input
-        ref={input}
-        type="search"
-        aria-label="Buscar en la vista previa"
-        placeholder="Buscar en la vista previa"
-        value={query}
-        onChange={(event) => {
-          const next = findPreviewMatches(pane, event.target.value);
-          setQuery(event.target.value);
-          setMatches(next);
-          setIndex(0);
-          reveal(next[0]);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            move(event.shiftKey ? -1 : 1);
-          } else if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-        }}
-      />
+      <span className="preview-find-field">
+        <Search size={14} strokeWidth={1.6} aria-hidden="true" />
+        <input
+          ref={input}
+          type="search"
+          aria-label="Buscar en la vista previa"
+          placeholder="Buscar en la vista previa"
+          value={query}
+          onChange={(event) => {
+            const next = findPreviewMatches(pane, event.target.value);
+            setQuery(event.target.value);
+            setMatches(next);
+            setIndex(0);
+            reveal(next[0]);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              move(event.shiftKey ? -1 : 1);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              onClose();
+            }
+          }}
+        />
+      </span>
       <span role="status">
         {query.trim() &&
           (matches.length

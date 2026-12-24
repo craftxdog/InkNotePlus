@@ -6,11 +6,17 @@ import {
   noteWindowNotebook,
   noteWindowTarget,
 } from './renderer/state/note-window';
+import { forgetOldEditorSessions } from './renderer/editor/editor-session';
 import { createWorkspaceStore } from './renderer/state/workspace-store';
 import {
+  clearWorkspaceSession,
   readWorkspaceSession,
   writeWorkspaceSession,
 } from './renderer/state/workspace-session';
+
+// The browser drops sessionStorage when the window closes, so the open note and
+// each reading position live in localStorage and survive a restart.
+forgetOldEditorSessions(localStorage);
 
 const container = document.getElementById('root');
 if (!container) throw new Error('InkNote root element is missing.');
@@ -18,10 +24,20 @@ if (!container) throw new Error('InkNote root element is missing.');
 const noteWindow = noteWindowTarget(location.search);
 const store = createWorkspaceStore(
   window.inkNote,
-  noteWindow ? undefined : readWorkspaceSession(sessionStorage),
+  noteWindow
+    ? undefined
+    : // A reload always returns to the note; a restart only if the user wants it.
+      (readWorkspaceSession(sessionStorage) ??
+        readWorkspaceSession(localStorage)),
   noteWindow,
   noteWindowNotebook(location.search),
 );
+const saveSession = (state: ReturnType<typeof store.getState>) => {
+  writeWorkspaceSession(sessionStorage, state);
+  if (state.preferences.reopenLastNote)
+    writeWorkspaceSession(localStorage, state);
+  else clearWorkspaceSession(localStorage);
+};
 const stopSession = store.subscribe((state, previous) => {
   if (
     !noteWindow &&
@@ -31,9 +47,11 @@ const stopSession = store.subscribe((state, previous) => {
       state.searchGlobal !== previous.searchGlobal ||
       state.mainLayout !== previous.mainLayout ||
       state.noteHistory !== previous.noteHistory ||
+      state.preferences.reopenLastNote !==
+        previous.preferences.reopenLastNote ||
       state.noteList.status !== previous.noteList.status)
   )
-    writeWorkspaceSession(sessionStorage, state);
+    saveSession(state);
 });
 const root = createRoot(container);
 root.render(
@@ -44,7 +62,7 @@ root.render(
 
 window.addEventListener('beforeunload', (event) => {
   const state = store.getState();
-  if (!noteWindow) writeWorkspaceSession(sessionStorage, state);
+  if (!noteWindow) saveSession(state);
   if (
     state.document.isDirty ||
     state.noteList.isSaving ||
@@ -58,7 +76,7 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener(
   'pagehide',
   () => {
-    if (!noteWindow) writeWorkspaceSession(sessionStorage, store.getState());
+    if (!noteWindow) saveSession(store.getState());
     stopSession();
     root.unmount();
   },

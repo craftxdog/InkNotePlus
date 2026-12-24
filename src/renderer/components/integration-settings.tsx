@@ -5,8 +5,9 @@ import {
 import type { Notebook } from '../../shared/library';
 import { useEffect, useState } from 'react';
 import type {
-  ClaudeDesktopResult,
   LocalApiStatus,
+  McpClient,
+  McpClientResult,
 } from '../../shared/local-api';
 import { copyText } from '../editor/clipboard';
 import { useWorkspace } from '../state/workspace-context';
@@ -94,6 +95,20 @@ export function IntegrationSettings() {
         crear y editar notas. Solo acepta conexiones desde este equipo.
       </p>
       <LocalApiScopeField />
+      <label className="settings-toggle">
+        <input
+          type="checkbox"
+          checked={preferences.localApiReadOnly}
+          onChange={(event) =>
+            void update({ localApiReadOnly: event.target.checked })
+          }
+        />
+        Solo lectura
+      </label>
+      <p className="settings-description">
+        Las aplicaciones podrán buscar y leer, pero no crear ni cambiar notas.
+        Tampoco funcionará guardar páginas con el Web Clipper.
+      </p>
       <label>
         Puerto
         <input
@@ -302,7 +317,8 @@ export const mcpClientSetups = (launch: Launch) => ({
     quote(launch.command),
     ...launch.args,
   ].join(' ')}`,
-  cursor: JSON.stringify({ mcpServers: { inknote: launch } }, null, 2),
+  json: JSON.stringify({ mcpServers: { inknote: launch } }, null, 2),
+  codex: `[mcp_servers.inknote]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(launch.args)}\n`,
   vscode: JSON.stringify(
     { servers: { inknote: { type: 'stdio', ...launch } } },
     null,
@@ -310,11 +326,19 @@ export const mcpClientSetups = (launch: Launch) => ({
   ),
 });
 
+const connectableClients: readonly { id: McpClient; name: string }[] = [
+  { id: 'claude-desktop', name: 'Claude Desktop' },
+  { id: 'cursor', name: 'Cursor' },
+  { id: 'windsurf', name: 'Windsurf' },
+  { id: 'gemini-cli', name: 'Gemini CLI' },
+];
+type ClientState = Extract<McpClientResult, { ok: true }>['data'];
+
 function McpClientsField() {
-  const claudeDesktop = useWorkspace((state) => state.claudeDesktop);
-  const [state, setState] = useState<
-    Extract<ClaudeDesktopResult, { ok: true }>['data'] | null
-  >(null);
+  const mcpClient = useWorkspace((state) => state.mcpClient);
+  const [clients, setClients] = useState<
+    Partial<Record<McpClient, ClientState>>
+  >({});
   const [message, setMessage] = useState<{
     text: string;
     error: boolean;
@@ -322,56 +346,70 @@ function McpClientsField() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    void claudeDesktop('status').then((result) => {
-      if (active && result.ok) setState(result.data);
-    });
+    for (const { id: client } of connectableClients)
+      void mcpClient({ client, action: 'status' }).then((result) => {
+        if (active && result.ok)
+          setClients((current) => ({ ...current, [client]: result.data }));
+      });
     return () => {
       active = false;
     };
-  }, [claudeDesktop]);
-  const run = async (action: 'connect' | 'disconnect') => {
+  }, [mcpClient]);
+  const run = async (
+    { id: client, name }: (typeof connectableClients)[number],
+    action: 'connect' | 'disconnect',
+  ) => {
     setBusy(true);
-    const result = await claudeDesktop(action);
+    const result = await mcpClient({ client, action });
     setBusy(false);
     if (result.ok) {
-      setState(result.data);
+      setClients((current) => ({ ...current, [client]: result.data }));
       setMessage({
         text:
           action === 'connect'
-            ? 'Reinicia Claude Desktop para que cargue InkNote. Después podrá buscar, leer, crear y editar notas mientras InkNote esté abierto.'
-            : 'InkNote ya no aparecerá en Claude Desktop cuando lo reinicies.',
+            ? `Reinicia ${name} para que cargue InkNote. Podrá usar tus notas mientras InkNote esté abierto.`
+            : `InkNote ya no aparecerá en ${name} cuando lo reinicies.`,
         error: false,
       });
-    } else
+    } else {
+      const path = clients[client]?.path;
       setMessage({
         text:
           result.error.code === 'invalid_config'
-            ? `No se pudo leer la configuración de Claude Desktop${state ? ` (${state.path})` : ''}. Corrige el JSON o bórralo y vuelve a intentarlo; InkNote no lo sobrescribe.`
-            : 'No se pudo cambiar la configuración de Claude Desktop.',
+            ? `No se pudo leer la configuración de ${name}${path ? ` (${path})` : ''}. Corrige el JSON o bórralo y vuelve a intentarlo; InkNote no lo sobrescribe.`
+            : `No se pudo cambiar la configuración de ${name}.`,
         error: true,
       });
+    }
   };
-  if (!state) return null;
-  const setups = mcpClientSetups(state.launch);
+  const launch = Object.values(clients)[0]?.launch;
+  if (!launch) return null;
+  const setups = mcpClientSetups(launch);
   return (
     <>
       <h3 className="settings-subheading">Conectar con asistentes de IA</h3>
-      <div className="mcp-client-row">
-        <span>
-          <strong>Claude Desktop</strong>
-          <small>{state.connected ? 'Conectado' : 'No conectado'}</small>
-        </span>
-        <button
-          type="button"
-          className="button"
-          disabled={busy}
-          onClick={() => void run(state.connected ? 'disconnect' : 'connect')}
-        >
-          {state.connected
-            ? 'Desconectar Claude Desktop'
-            : 'Conectar con Claude Desktop'}
-        </button>
-      </div>
+      {connectableClients.map((client) => {
+        const connected = clients[client.id]?.connected ?? false;
+        return (
+          <div className="mcp-client-row" key={client.id}>
+            <span>
+              <strong>{client.name}</strong>
+              <small>{connected ? 'Conectado' : 'No conectado'}</small>
+            </span>
+            <button
+              type="button"
+              className="button"
+              aria-label={`${connected ? 'Desconectar' : 'Conectar con'} ${client.name}`}
+              disabled={busy}
+              onClick={() =>
+                void run(client, connected ? 'disconnect' : 'connect')
+              }
+            >
+              {connected ? 'Desconectar' : 'Conectar'}
+            </button>
+          </div>
+        );
+      })}
       {message && (
         <p
           className="settings-description"
@@ -396,9 +434,9 @@ function McpClientsField() {
         <button
           type="button"
           className="button"
-          onClick={() => void copyText(setups.cursor)}
+          onClick={() => void copyText(setups.json)}
         >
-          Copiar configuración para Cursor y Windsurf
+          Copiar configuración para otros clientes (JSON)
         </button>
         <button
           type="button"
@@ -406,6 +444,13 @@ function McpClientsField() {
           onClick={() => void copyText(setups.vscode)}
         >
           Copiar configuración para VS Code
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => void copyText(setups.codex)}
+        >
+          Copiar configuración para Codex
         </button>
       </div>
     </>

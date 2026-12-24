@@ -1,5 +1,57 @@
 # Historial de versiones
 
+## 2.0.0 — 2026-12-22
+
+### Añadido
+
+- Compartir la nota abierta sin exportarla: menú de macOS (texto o PDF), copiar con
+  formato, copiar Markdown y copiar el enlace.
+- Respaldos con una copia por día durante 14 días, comprobación de integridad y acceso a
+  la carpeta desde Preferencias.
+- «Ver todas» en Etiquetas: la barra lateral muestra las 8 más usadas y un panel ofrece
+  el resto con búsqueda y orden.
+- Buscador nuevo en la nota: tarjeta flotante con contador, mayúsculas, palabra completa,
+  expresiones regulares y reemplazo.
+- MCP: `edit_note`, `append_to_note`, recursos, modo de solo lectura y conexión con un
+  botón para Cursor, Windsurf y Gemini CLI.
+- Actualización de plugins desde el catálogo.
+- Preferencias: cuántas etiquetas se muestran, tablas partidas o enteras, buscador
+  flotante o fijo, fondo desenfocado, botón Compartir, historial de versiones
+  (equilibrado, amplio o completo), color de acento, densidad de la lista, modo enfoque, cursor sin
+  parpadeo, anchura de lectura, reducir animaciones, barra de estado con tiempo de
+  lectura y volver a la última nota.
+
+### Cambiado
+
+- `pnpm start` usa un perfil propio y puede convivir con la app instalada.
+- El historial guarda todas las versiones de las últimas 24 horas, una por hora hasta 30
+  días y una por día después. **La primera vez se borran las versiones intermedias
+  antiguas** y la base se compacta.
+- Las tablas se parten al ajustar líneas, salvo la que estás editando.
+- Ventanas, menús y campos de búsqueda con un aspecto común.
+- Barra lateral y lista con filas redondeadas, cabecera de la nota más clara y pantallas
+  vacías que explican por qué lo están y qué puedes hacer.
+- El pie de la barra lateral muestra el estado real de la sincronización y abre sus
+  preferencias. Antes decía siempre «Almacenamiento local».
+
+### Corregido
+
+- El avance de tareas cuenta también las que están en citas y en listas numeradas, y no
+  las de los bloques de código.
+- Las etiquetas de la lista bajan de fila cuando no caben, en vez de cortarse.
+- El menú `/` funciona dentro de listas, tareas y citas.
+- Volver a una versión anterior ya no descarta todas las preferencias.
+- El aviso de autoguardado ya no mueve los botones de vista.
+- En macOS, InkNote se abre aunque un asistente de IA mantenga su puente en marcha.
+  Antes, pulsar el icono no hacía nada.
+- InkNote reabre en la misma nota y línea. También recuerda que estabas en Inbox.
+- El catálogo muestra todos los plugins compatibles, no solo los de la primera página.
+- Funcionan embed-x, embed-youtube, sidetoc, simple-note-list y mermaid 4.1.
+- Una sola flecha de plegado con el plugin code-fold.
+- Al ocultar la barra del editor, el formato y el tamaño de imagen siguen disponibles.
+- El texto con anchura limitada empieza a la izquierda.
+- Volver a elegir la carpeta de respaldo ya no crea otra carpeta.
+
 ## 1.10.0 — 2026-12-05
 
 ### Añadido

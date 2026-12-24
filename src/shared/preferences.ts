@@ -37,6 +37,20 @@ export const lineWrappingSchema = z.preprocess(
   z.enum(['off', 'all', 'prose', 'cursor']),
 );
 export type LineWrapping = z.output<typeof lineWrappingSchema>;
+// Balanced thins after a day, extended after 30 days, and all never deletes.
+export const revisionHistorySchema = z.enum(['balanced', 'extended', 'all']);
+export type RevisionHistory = z.output<typeof revisionHistorySchema>;
+// `theme` keeps the accent the theme author chose.
+export const accentColorSchema = z.enum([
+  'theme',
+  'blue',
+  'violet',
+  'pink',
+  'red',
+  'orange',
+  'green',
+  'teal',
+]);
 const fontFamilySchema = z
   .string()
   .max(240)
@@ -76,6 +90,7 @@ const fields = {
   localApiPort: z.number().int().min(1024).max(65_535),
   localApiExtensionOrigins: z.array(extensionOriginSchema).max(10),
   localApiScope: localApiScopeSchema,
+  localApiReadOnly: z.boolean(),
   theme: themeIdSchema,
   followSystemTheme: z.boolean(),
   lightTheme: themeIdSchema,
@@ -97,6 +112,21 @@ const fields = {
   lineNumbers: z.boolean(),
   lineWrapping: lineWrappingSchema,
   readableLineLength: z.boolean(),
+  readableWidth: z.number().int().min(500).max(1600),
+  dimInactiveLines: z.boolean(),
+  steadyCaret: z.boolean(),
+  accentColor: accentColorSchema,
+  noteListDensity: z.enum(['comfortable', 'compact']),
+  reduceMotion: z.boolean(),
+  showStatusBar: z.boolean(),
+  reopenLastNote: z.boolean(),
+  // How many tags the sidebar lists before «Ver todas»; 0 lists them all.
+  sidebarTagLimit: z.number().int().min(0).max(100),
+  wrapTables: z.boolean(),
+  findBarPlacement: z.enum(['floating', 'fixed']),
+  blurDialogBackdrop: z.boolean(),
+  showShareButton: z.boolean(),
+  revisionHistory: revisionHistorySchema,
   keyboardMode: z.enum(['standard', 'vim']),
   activeLine: z.boolean(),
   spellcheck: z.boolean(),
@@ -139,6 +169,7 @@ export const defaultPreferences: Preferences = {
   localApiPort: 19840,
   localApiExtensionOrigins: [],
   localApiScope: { type: 'all' },
+  localApiReadOnly: false,
   theme: 'inknote-light',
   followSystemTheme: false,
   lightTheme: 'inknote-light',
@@ -160,6 +191,20 @@ export const defaultPreferences: Preferences = {
   lineNumbers: true,
   lineWrapping: 'cursor',
   readableLineLength: false,
+  readableWidth: 1024,
+  dimInactiveLines: false,
+  steadyCaret: false,
+  accentColor: 'theme',
+  noteListDensity: 'comfortable',
+  reduceMotion: false,
+  showStatusBar: true,
+  reopenLastNote: true,
+  sidebarTagLimit: 8,
+  wrapTables: true,
+  findBarPlacement: 'floating',
+  blurDialogBackdrop: true,
+  showShareButton: true,
+  revisionHistory: 'balanced',
   keyboardMode: 'standard',
   activeLine: true,
   spellcheck: true,
@@ -184,7 +229,9 @@ export const preferencesSchema = z.preprocess(
     value && typeof value === 'object' && !Array.isArray(value)
       ? { ...defaultPreferences, ...value }
       : value,
-  recordSchema,
+  // Settings of a newer version are ignored. Rejecting them would discard the
+  // whole record and start with default settings after going back a version.
+  z.object(fields),
 );
 export const preferencesPatchSchema = recordSchema.partial().strict();
 export const bootstrapSchema = z

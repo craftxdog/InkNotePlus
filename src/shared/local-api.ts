@@ -5,7 +5,7 @@ export const LOCAL_API_CHANNELS = {
   status: 'local-api:status',
   regenerate: 'local-api:regenerate',
   changed: 'local-api:changed',
-  claudeDesktop: 'local-api:claude-desktop',
+  mcpClient: 'local-api:mcp-client',
 } as const;
 
 export const localApiStatusSchema = z
@@ -25,14 +25,22 @@ export const localApiResultSchema = z.discriminatedUnion('ok', [
 ]);
 export type LocalApiStatus = z.output<typeof localApiStatusSchema>;
 
-// Connecting Claude Desktop edits its configuration file to launch InkNote.
-export const claudeDesktopActionSchema = z.enum([
-  'status',
-  'connect',
-  'disconnect',
+// Connecting a client edits its own configuration file to launch InkNote.
+export const mcpClientSchema = z.enum([
+  'claude-desktop',
+  'cursor',
+  'windsurf',
+  'gemini-cli',
 ]);
-export type ClaudeDesktopAction = z.output<typeof claudeDesktopActionSchema>;
-export const claudeDesktopResultSchema = z.discriminatedUnion('ok', [
+export type McpClient = z.output<typeof mcpClientSchema>;
+export const mcpClientInputSchema = z
+  .object({
+    client: mcpClientSchema,
+    action: z.enum(['status', 'connect', 'disconnect']),
+  })
+  .strict();
+export type McpClientInput = z.output<typeof mcpClientInputSchema>;
+export const mcpClientResultSchema = z.discriminatedUnion('ok', [
   z
     .object({
       ok: z.literal(true),
@@ -55,4 +63,4 @@ export const claudeDesktopResultSchema = z.discriminatedUnion('ok', [
     })
     .strict(),
 ]);
-export type ClaudeDesktopResult = z.output<typeof claudeDesktopResultSchema>;
+export type McpClientResult = z.output<typeof mcpClientResultSchema>;

@@ -1,33 +1,30 @@
 # Arquitectura de InkNote
 
-**Estado:** fundación local-first  
-**Última revisión:** 2026-11-05
+**Estado:** aplicación local-first con sincronización cifrada opcional  
+**Última revisión:** 2026-12-22
 
 Este es el único documento vivo de arquitectura. No se crean planes ni
 especificaciones Markdown en la raíz.
 
 ## Alcance actual
 
-InkNote es una aplicación de escritorio local-first para notas Markdown. Esta
-entrega conecta datos, infraestructura de sincronización, módulos, seguridad,
-distribución y un shell React con biblioteca, lista de notas, editor CodeMirror
-6 y preview Markdown. Una selección de tema controla UI, sintaxis y preview.
+InkNote es una aplicación de escritorio para notas Markdown. Todo funciona sin
+conexión y sin cuenta. La sincronización, la IA, la API local y los plugins son
+opcionales y vienen desactivados.
 
-La referencia arquitectónica es Inkdrop, no una copia de su API:
+Principios que el código mantiene:
 
-- La base local es fuente de verdad. Una escritura local se confirma antes de
-  entrar en sincronización.
-- El flujo es unidireccional: comando, caso de uso, base local, evento y
+- **La base local manda.** Una escritura se confirma en SQLite antes de avisar a
+  la interfaz, a los respaldos o a la sincronización.
+- **Flujo unidireccional.** Acción, IPC validado, comando, transacción, evento y
   proyección de estado.
-- Los comandos, la configuración y los módulos tienen contratos y lifecycle
-  explícitos.
-- Las extensiones futuras reciben capacidades limitadas; no reciben Electron,
-  Node, SQLite, red ni secretos directamente.
+- **Fronteras explícitas.** Solo el proceso principal toca SQLite, archivos,
+  llavero y red. La interfaz usa el puente `InkNoteApi`, validado con Zod.
+- **Compatible con Inkdrop 6** en temas, plugins, comandos y atajos. No comparte su
+  base de datos, su protocolo ni su servicio de cuenta.
 
-React y TypeScript/TSX construyen la interfaz. Zustand gestiona el estado
-compartido mediante acciones explícitas y selectores. El flujo conserva los
-principios unidireccionales de Flux, sin Dispatcher personalizado. Inkdrop
-documenta React con Redux; React con Zustand es una decisión propia de InkNote.
+React y TypeScript construyen la interfaz y Zustand gestiona el estado
+compartido.
 
 ## Lo que existe
 
@@ -47,12 +44,12 @@ src/
   domain/                         notas, repositorios y contrato de sync
   application/                    comandos, configuración y lifecycle de módulos
   infrastructure/
-    sqlite/                       DB, migraciones, FTS, revisiones y outbox
+    sqlite/                       DB, migraciones, FTS, revisiones y mantenimiento
     config/                       persistencia JSON atómica de configuración
   shared/                         contratos IPC y manifiestos declarativos
 tests/
   unit/                           contratos, seguridad, módulos y configuración
-  integration/                    SQLite, outbox y almacenamiento JSON
+  integration/                    SQLite, respaldos, MCP y sincronización
   renderer/                       acciones Zustand y componentes React
 themes/
   inknote-light/                  paquete de tema Inkdrop-compatible
@@ -82,7 +79,7 @@ Mutación persistente
   -> IPC con emisor, entrada y salida validados
   -> CommandRegistry con nombre namespace:action
   -> transacción SQLite en proceso principal
-       nota + revisión + operación outbox
+       nota + revisión
   -> evento notes:changed confirmado
   -> acción Zustand / proyección confirmada / componente React
 ```
@@ -94,39 +91,53 @@ la persistencia cruza únicamente el bridge validado.
 
 ## Base de datos local
 
-- Archivo nuevo: inknote-v2.sqlite dentro de userData.
-- No se abre, borra ni migra una base anterior llamada inknote.sqlite.
-- Migraciones versionadas e idempotentes.
-- Notas Markdown con UUID, timestamps, revisión, papelera y revisiones
-  históricas.
-- FTS5 para búsqueda local.
-- Migración 3: jerarquía de notebooks y metadata de nota (notebook, estado,
-  etiquetas y marca de plantilla), incluida en sus revisiones. Los contadores
-  de la biblioteca se calculan en SQLite, sin datos de demostración.
-- SQL parametrizado; límites de resultados acotados.
+- Archivo `inknote-v2.sqlite` dentro de `userData`, con `node:sqlite`.
+- Migraciones versionadas e idempotentes, SQL parametrizado y límites acotados.
+- Búsqueda local con FTS5.
+- Cada cambio de una nota ocurre en una transacción inmediata junto con su
+  revisión: si algo falla, la nota también revierte.
 
-Cada mutación de una nota ocurre en una transacción inmediata. Si falla la
-revisión o la operación de sync, la nota también revierte.
+### Historial y tamaño
+
+Cada autoguardado añade a `note_revisions` una copia completa de la nota. Sin
+límite, 31 notas llegaron a ocupar 1,27 GB. `maintenance.ts` se ejecuta 20
+segundos después de arrancar y una vez al día:
+
+| Antigüedad de la revisión | Qué se conserva           |
+| ------------------------- | ------------------------- |
+| Menos de 24 horas         | Todas                     |
+| Hasta 30 días             | La última de cada hora    |
+| Más de 30 días            | La última de cada día     |
+| Siempre                   | La primera y la más nueva |
+
+Es el historial «Equilibrado». En Preferencias hay otros dos: «Amplio» conserva todo 30
+días y luego una versión por día, y «Completo» no borra nada.
+
+Cuando se pueden recuperar al menos 16 MB, compacta el archivo con `VACUUM`. En
+aquella biblioteca bajó a 21 MB en alrededor de un segundo.
+
+`sync_outbox` pertenece a un diseño anterior de sincronización. Ya no se escribe
+y el mantenimiento la vacía. `sync_local_state` sigue en uso: guarda la identidad
+del dispositivo, que también identifica al dueño de un respaldo.
 
 ## Sincronización
 
-La infraestructura de sync está preparada, pero no se declara un proveedor
-remoto activo.
+Opcional, contra un servidor CouchDB propio. El kit de instalación está en
+[`deploy/couchdb`](deploy/couchdb/README.md).
 
-- sync_outbox guarda operaciones locales ordenadas por dispositivo.
-- Cada dispositivo tiene una identidad local y secuencia monotónica.
-- Upserts guardan el documento vigente; la papelera genera tombstones.
-- Checkpoints por destino permiten reanudar push y pull.
-- SyncAdapter define el puerto de transporte sin acoplar HTTP, cloud o cuenta.
-- No hay URL remota, credencial, tráfico de red, scheduler, pull remoto ni
-  resolución de conflictos habilitados aún.
-- La metadata de notas entra en su outbox. Los notebooks son entidades locales;
-  su protocolo de sincronización aún no está implementado.
-
-Antes de activar un proveedor se requiere una decisión explícita: protocolo,
-política de conflictos, HTTPS, autenticación, almacenamiento de secretos en el
-keychain del sistema, límites de reintento y pruebas de recuperación. Las
-credenciales nunca se guardarán en SQLite ni en config.json.
+- **Qué viaja:** notas, notebooks, etiquetas e imágenes, cifradas con AES-256-GCM
+  antes de salir del equipo. La clave se deriva de la frase de cifrado con PBKDF2;
+  el servidor nunca la recibe.
+- **Cómo decide qué enviar:** `sync_documents` guarda la revisión del servidor y el
+  hash del último contenido común. Cada ciclo lee `_changes`, aplica lo remoto y
+  envía solo los documentos cuyo hash cambió. No hay cola de operaciones.
+- **Cuándo:** al arrancar, 5 segundos después del último cambio y cada 5 minutos.
+- **Conflictos:** gana la versión más reciente y la otra se guarda como copia. Una
+  edición local sobrevive a un borrado remoto.
+- **Protección:** si faltan más de la mitad de los documentos conocidos (y al menos
+  10), no se envía ningún borrado.
+- **Secretos:** la contraseña y la clave se guardan cifradas con el llavero del
+  sistema.
 
 ## Configuración
 
@@ -188,6 +199,16 @@ La ventana es redimensionable. Las dimensiones iniciales nunca bajan de sus
 mínimos. El `--page-min-width: 320px` de `@inkdropapp/css` queda como límite
 CSS de la base; el mínimo nativo de InkNote sigue siendo 640 porque la fuente
 de Inkdrop no publica un mínimo de ventana ni una regla de cambio de layout.
+
+### Perfil de desarrollo y versiones
+
+`development-profile.ts` cambia `userData` a `inknote-dev` cuando la app no está
+empaquetada, antes de leer nada. SQLite, `config.json`, los plugins y el bloqueo de
+instancia única dependen de esa carpeta, así que desarrollo y app instalada no se cruzan.
+
+Al leer las preferencias se ignoran las opciones desconocidas. Si se rechazaran, abrir una
+versión anterior descartaría el registro entero y arrancaría con los valores de fábrica.
+Las versiones hasta la 1.10.0 sí las rechazan.
 
 ## React, Zustand y distribución principal
 
@@ -524,6 +545,21 @@ publicadas por Inkdrop. Se ajustan por arrastre o teclado y se persisten.
 El header del documento se adapta mediante una container query de 480 px;
 también es una regla propia de InkNote.
 
+## Editor: posición, ajuste y barras
+
+- **Volver al mismo sitio.** `localStorage` guarda la nota abierta y, por nota, la
+  selección y la primera línea visible (posición en el documento y desplazamiento
+  dentro de ella). No se guardan píxeles, que cambian con la ventana, la letra o el
+  ajuste. Se recuerdan las 200 notas más recientes.
+- **Ajuste de línea.** «Todas las líneas» parte todo. «Solo prosa» mantiene enteros
+  código y tablas. «Sin ajuste en el bloque del cursor» mantiene entero solo el
+  bloque que se edita, para que una tabla ancha no desplace toda la nota.
+- **Barras.** Ocultar la barra superior no quita funciones: el formato flota sobre la
+  selección y los tamaños de imagen, sobre la imagen.
+- **Buscar.** `search-panel.ts` sustituye el formulario de CodeMirror por una tarjeta
+  flotante. Las búsquedas y los comandos siguen siendo los de CodeMirror.
+- **Estado del guardado.** Solo aparece en la barra inferior.
+
 ## Tokens y desarrollo de temas
 
 `src/index.css` consume directamente la fuente MIT `@inkdropapp/css` en el
@@ -631,7 +667,8 @@ Módulos actuales:
 - core.themes: catálogo, importación, eliminación y estilos personales.
 - core.images: importación validada de imágenes y archivos locales gestionados.
 - core.links: abre enlaces web permitidos mediante el navegador del sistema.
-- core.notes: abre SQLite, crea comandos, outbox e IPC de notas y biblioteca.
+- core.notes: abre SQLite, crea comandos e IPC de notas y biblioteca, y arranca
+  respaldos, sincronización, API local y mantenimiento.
 
 Los plugins de terceros tienen dos modos. Si hay plugins activados al arrancar,
 la ventana principal se crea con `nodeIntegration`, sin `contextIsolation` ni
@@ -659,6 +696,25 @@ los estiliza con las variables de tema de Inkdrop. Cada layout y cada bloque de
 código de un plugin tiene su error boundary. La barra lateral y el editor llevan
 también algunas clases de Inkdrop (`sidebar-menu-book-list-item`, `editor`)
 que plugins como narrow-book y narrow-tag buscan.
+
+Además del registro de componentes, los plugins disponen de:
+
+- **`layouts.insertComponentToLayoutBefore/After`.** Lo que se coloca junto al editor
+  o la vista previa aparece como panel lateral (`mde-side`), por ejemplo sidetoc.
+- **`markdownRenderer.embeddings`.** Un enlace solo en su párrafo muestra lo que
+  ofrece el plugin, por ejemplo embed-x y embed-youtube.
+- **`CustomNoteListItemView`.** Sustituye el aspecto de cada fila de la lista, con las
+  piezas de Inkdrop (`note-list-components.tsx`), por ejemplo simple-note-list. La
+  selección, el arrastre y los menús siguen siendo de InkNote.
+- **`themes`** y **`editor.linkFormatsConfig`.**
+
+`foldGutter()` no hace nada para un plugin, porque el editor ya dibuja esas flechas.
+Un paquete con `"type": "module"` se convierte entero a CommonJS al instalarlo, o al
+cargarlo si ya estaba instalado.
+
+El catálogo de Inkdrop responde de diez en diez y mezcla temas y plugins de Inkdrop 5.
+InkNote lo lee completo, de tres en tres páginas y con reintentos, lo guarda 10 minutos y muestra solo los compatibles, por
+páginas. Si hay una versión posterior a la instalada, ofrece actualizarla.
 
 El renderer tiene un registro de componentes React de confianza y contribuciones
 a los layouts publicados por Inkdrop. Las altas devuelven Disposable y sólo el
@@ -711,61 +767,65 @@ el Markdown y el preview y se guarda automáticamente.
 
 ## Respaldo, restauración y exportación
 
-Preferencias permite elegir una carpeta local fuera del perfil; no se impone
-una ruta de respaldo predeterminada. La copia continua mantiene `state`, `data`
-y `_deleted`, siguiendo el flujo documentado de
-[respaldo de Inkdrop](https://docs.inkdrop.app/reference/data-backup). El formato
-de InkNote pertenece a esta aplicación: no es una copia compatible de su base
-privada ni de su protocolo remoto.
+Preferencias permite elegir una carpeta fuera del perfil. InkNote escribe en una
+subcarpeta `InkNote Backup`:
 
-El formato 2 verifica cada nota con SHA-256, además de notebooks, etiquetas y
-adjuntos. Los JSON de notas se nombran por revisión y contenido y se escriben
-antes de cambiar el manifiesto de forma atómica. Una verificación fallida deja
-legible la última copia confirmada. Los respaldos del formato 1 siguen siendo
-legibles y se actualizan al formato 2 en su próxima copia; los originales no
-contienen checksums de notas. Las versiones antiguas de InkNote no pueden leer
-el formato nuevo.
+```text
+InkNote Backup/
+  state/manifest.json     estado actual: qué archivos lo forman y su SHA-256
+  state/copies/*.json     un manifiesto por día, hasta 14 días
+  data/notes              un JSON por nota, revisión y contenido
+  data/notebooks, images  notebooks e imágenes
+  _deleted/notes          notas en la papelera
+```
 
-Restaurar mezcla la biblioteca sin sobrescribir notas locales diferentes.
-Los conflictos generan copias recuperadas; editar una copia no impide recuperar
-el contenido original otra vez. La migración SQLite 6 guarda la procedencia de
-estas copias y la incluye en el respaldo. Así, eliminar una copia anterior no
-duplica otra recuperación que sigue intacta, incluso al restaurar otro perfil.
-La eliminación definitiva limpia también su registro de procedencia.
+- **Escritura segura:** los archivos nuevos se escriben antes de cambiar el
+  manifiesto de forma atómica. Un fallo deja legible la última copia.
+- **Copias por día:** el primer cambio de cada día guarda el manifiesto anterior.
+  Solo ocupan lo que cambió, porque comparten archivos. «Respaldar ahora» también
+  deja una copia. Un archivo se borra cuando ningún manifiesto lo usa.
+- **Misma carpeta, mismo respaldo:** elegir de nuevo la ubicación continúa el
+  respaldo propio. El de otro perfil no se toca.
+- **Comprobar** relee cada archivo, copias incluidas, y compara su contenido con el
+  checksum.
+- **Fallos:** se distingue carpeta ausente, falta de permiso y disco lleno, y se
+  reintenta cada 30 segundos.
 
-Markdown exporta adjuntos a rutas portátiles. HTML y PDF usan el renderer con
-matemáticas y Mermaid, sin ejecutar HTML o scripts escritos en las notas.
-`pnpm test:desktop:qa` prueba el paquete compilado con perfiles temporales:
-editor y preview, respaldos y PDF nativos, etiquetas y papelera, 3000 notas,
-contraste de los siete temas, preferencias y tamaños de ventana. El workflow
-de instaladores ejecuta estas comprobaciones después de instalar cada paquete.
-Las ejecuciones manuales prueban artefactos y no publican una nueva versión.
+Restaurar mezcla la biblioteca sin sobrescribir notas locales diferentes: los
+conflictos generan copias recuperadas, y `backup_recoveries` evita duplicarlas al
+restaurar otra vez. Los respaldos del formato 1 siguen siendo legibles.
 
-La importación se ejecuta en main y guarda todo en una sola transacción SQLite.
-Sólo lee imágenes dentro de la carpeta elegida, incluso a través de enlaces
-simbólicos, y convierte HTML y ENML a Markdown sin ejecutar su contenido.
+**Exportar** crea Markdown con adjuntos, HTML o PDF. **Compartir** usa la misma
+conversión sin elegir un archivo: el menú de macOS (texto o PDF), copiar con
+formato, copiar Markdown o copiar el enlace `inknote://`. El PDF compartido vive en
+una carpeta temporal hasta el siguiente uso o hasta cerrar la app.
+
+La importación se ejecuta en main y guarda todo en una sola transacción. Solo lee
+imágenes dentro de la carpeta elegida y convierte HTML y ENML sin ejecutar su
+contenido.
 
 ## Seguridad
 
-- contextIsolation, sandbox y webSecurity activados; nodeIntegration desactivado.
-- No webviews, navegación ni ventanas emergentes.
-- Permisos Electron denegados por defecto.
-- Preload con bridge estrecho; IPC valida emisor y mainFrame.
-- CSP de producción y desarrollo usa script-src 'self'. No se permiten scripts
-  inline.
-- Zod se configura con `jitless: true` antes de construir los esquemas; su
-  validación no intenta generar código dinámico bajo la CSP.
-- Desarrollo permite sólo conexiones Vite locales y estilos inline necesarios
-  para HMR. Producción autoriza las hojas de CodeMirror mediante nonce aleatorio,
-  sin permitir scripts inline. Los atributos de estilo de los renderers están
-  permitidos; las notas no pasan por un parser de HTML crudo.
-- Fuses desactivan RunAsNode, NODE_OPTIONS e inspect arguments; ASAR tiene
-  validación de integridad.
-- Notas, rutas y SQL no se mandan a telemetría, APIs ni servicios externos.
-  La consulta opcional del título de un enlace sólo envía esa URL a su propio sitio.
+- Sin plugins activados: `contextIsolation`, sandbox y `webSecurity`, sin Node en la
+  ventana. Con plugins, la ventana principal tiene Node, como Inkdrop: un plugin
+  puede leer tus archivos y usar la red. Preferencias lo advierte.
+- Sin ventanas emergentes ni navegación. Permisos de Electron denegados.
+- El IPC valida emisor, marco principal, entrada y salida.
+- La CSP solo admite scripts propios y hojas de estilo con nonce.
+- `frame-src` admite dos orígenes: el iframe aislado de plugins y
+  `https://em.ink.md`, la página que usan los plugins de incrustación (X, YouTube).
+  Lo que esa página muestra dentro conserva su propia CSP. Un plugin aislado no
+  puede cargarla, porque podría usar la dirección para sacar notas.
+- Las notas no pasan por un parser de HTML crudo.
+- Zod usa `jitless: true`: no genera código bajo la CSP.
+- Los fuses desactivan `RunAsNode`, `NODE_OPTIONS` y los argumentos de inspección;
+  ASAR valida su integridad.
+- Contraseñas, claves y tokens se cifran con el llavero. `ai.log` no guarda el texto
+  de las notas.
 
-No se afirma cifrado extremo a extremo, autenticación ni
-sincronización remota hasta que existan claves, recuperación y pruebas reales.
+La red solo se usa para lo que el usuario activa: sincronización, IA, catálogos de
+temas y plugins, imágenes remotas, incrustaciones, títulos de enlaces, GitHub y el
+aviso de versiones nuevas.
 
 ## Distribución
 
@@ -863,6 +923,8 @@ pnpm test
 pnpm run verify
 pnpm run test:desktop
 pnpm run test:desktop:audit
+pnpm run test:desktop:daily
+pnpm run test:desktop:plugins
 pnpm run build
 pnpm run test:desktop:package
 pnpm run make:mac:arm64
@@ -886,12 +948,13 @@ antes de publicar. El gate sigue bloqueando vulnerabilidades high/critical.
 
 ## Límites de la siguiente entrega
 
-El shell implementa notebooks anidados, etiquetas, estados, plantillas
-aplicables, imágenes locales, papelera, toolbar y los tres modos de edición.
-El catálogo instala temas CSS y plugins de Inkdrop 6, con sus componentes
-visuales en los layouts.
-No se replica su biblioteca privada de plantillas ni su servicio de cuenta.
-Un proveedor remoto requiere contrato y pruebas de recuperación antes de activarse.
+- Instalar actualizaciones sin pasos manuales exige firmar los instaladores.
+- No hay enlace público de lectura: compartir es local.
+- De la API de Inkdrop faltan los fragmentos de búsqueda y las notas compartidas en
+  las vistas de lista propias. Existen, pero no muestran nada.
+- No hay aplicación móvil.
+
+El inventario completo está en [implementations.md](implementations.md).
 
 ## Fuentes
 

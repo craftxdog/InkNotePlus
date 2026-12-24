@@ -255,7 +255,7 @@ export function createPluginStore(userData: string) {
           !existsSync(path.join(folder, manifest.main))
         )
           return fail('No se encontró el archivo principal del plugin.');
-        compileModules(folder);
+        compilePackage(folder);
         try {
           await installDependencies(folder, dependencies);
         } catch (error) {
@@ -298,6 +298,8 @@ export function createPluginStore(userData: string) {
       if (!valid(name)) return null;
       const root = path.join(directory, name);
       if (!existsSync(path.join(root, 'package.json'))) return null;
+      // Installed before InkNote handled ES module packages, or from a folder.
+      if (isModulePackage(root)) compilePackage(root);
       const manifest = readManifest(root);
       return {
         name,
@@ -337,27 +339,46 @@ export function createPluginStore(userData: string) {
 
 const babelDirective = /^\s*(?:\/\/[^\n]*\n\s*)*['"]use babel['"]/;
 const moduleSyntax =
-  /^\s*(?:import\s*[\w{*'"]|export\s+(?:\{|\*|default\b|const\b|let\b|var\b|class\b|function\b|async\b))/m;
+  /^\s*(?:import\s*[\w{*'"]|export\s*[{*]|export\s+(?:default\b|const\b|let\b|var\b|class\b|function\b|async\b))/m;
+
+const readPackage = (root: string) =>
+  JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+const isModulePackage = (root: string) => readPackage(root).type === 'module';
+
+// The compiled files are CommonJS. Node decides how to read a .js file from
+// the package's `type`, so an ES module package must say so too.
+function compilePackage(root: string) {
+  const { type, ...manifest } = readPackage(root);
+  compileModules(root, type === 'module');
+  if (type === 'module')
+    writeFileSync(
+      path.join(root, 'package.json'),
+      `${JSON.stringify(manifest, null, 2)}\n`,
+    );
+}
 
 /**
  * Inkdrop compiles a plugin's "use babel" files (ES modules and JSX) when it
  * loads them. InkNote does it once, at install, so the plugin's own .js files
  * (not its dependencies) run as CommonJS in the window.
  */
-function compileModules(root: string, relative = '') {
+function compileModules(root: string, everyFile: boolean, relative = '') {
   for (const entry of readdirSync(path.join(root, relative), {
     withFileTypes: true,
   })) {
     const child = path.join(relative, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name !== 'node_modules') compileModules(root, child);
+      if (entry.name !== 'node_modules') compileModules(root, everyFile, child);
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
     const file = path.join(root, child);
     const code = readFileSync(file, 'utf8');
     const babel = babelDirective.test(code);
-    if (!babel && !moduleSyntax.test(code)) continue;
+    if (!everyFile && !babel && !moduleSyntax.test(code)) continue;
     // ES modules may use JSX without "use babel"; a file that still does not
     // compile (a test helper, say) stays as it is: it fails only if loaded.
     const attempts: ('imports' | 'jsx')[][] = babel

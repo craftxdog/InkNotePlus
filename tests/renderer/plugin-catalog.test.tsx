@@ -91,3 +91,39 @@ it('warns that plugins run with full access, like Inkdrop', () => {
     screen.getByText(/acceso completo a tus archivos y a la red/),
   ).toBeTruthy();
 });
+
+it('paginates the whole catalog and offers updates', async () => {
+  const { api } = createApi();
+  api.plugins.list = async () =>
+    success([{ name: 'plugin-01', version: '1.9.0', description: '' }]);
+  api.plugins.browse = async () =>
+    success(
+      Array.from({ length: 10 }, (_, index) => ({
+        name: `plugin-${String(index + 1).padStart(2, '0')}`,
+        version: '1.10.0',
+        description: '',
+        downloads: 100 - index,
+        dependencies: 0,
+      })),
+    );
+  api.plugins.installFromCatalog = vi.fn(async (name: string) =>
+    success({ ok: true as const, name }),
+  );
+  const store = createWorkspaceStore(api);
+  render(
+    <WorkspaceProvider store={store}>
+      <PluginSettings view="install" />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText('1–8 de 10 plugins');
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+  await screen.findByText('9–10 de 10 plugins');
+  expect(screen.getByRole('listitem', { name: 'plugin-10' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Actualizar plugin-01' }),
+  );
+  await screen.findByRole('button', { name: 'Recargar' });
+  // Updating a plugin that was off leaves it off.
+  expect(store.getState().preferences.enabledPlugins).toEqual([]);
+});

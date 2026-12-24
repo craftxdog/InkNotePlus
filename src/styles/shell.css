@@ -138,10 +138,13 @@
     display: flex;
     align-items: center;
     gap: var(--8px);
-    inline-size: 100%;
-    min-block-size: 34px;
+    /* Rows are rounded and inset; icons keep their place at 16px. */
+    inline-size: calc(100% - 16px);
+    min-block-size: 32px;
+    margin-inline: 8px;
     border: 0;
-    padding: var(--6px) var(--16px);
+    border-radius: 8px;
+    padding: 5px 8px;
     background: transparent;
     color: var(--sidebar-menu-item-color);
     text-align: start;
@@ -157,7 +160,7 @@
     flex: none;
   }
   .navigation-item--notebook {
-    padding-inline-start: calc(var(--16px) + var(--18px));
+    padding-inline-start: calc(8px + var(--18px));
   }
   .navigation-label {
     flex: 1;
@@ -179,8 +182,10 @@
     display: flex;
     align-items: center;
     position: relative;
-    min-block-size: 34px;
-    padding-inline: var(--16px);
+    min-block-size: 32px;
+    margin-inline: 8px;
+    border-radius: 8px;
+    padding-inline: 8px;
   }
   .notebook-row[data-active='true'] {
     background: var(--sidebar-menu-item-active-background);
@@ -293,7 +298,7 @@
      name keeps all the room up to the pill instead of sharing it in the flow. */
   .notebook-detail {
     position: absolute;
-    inset-inline-end: var(--10px);
+    inset-inline-end: 6px;
     inset-block-start: 50%;
     translate: 0 -50%;
     display: none;
@@ -320,6 +325,12 @@
   }
   .inbox-row {
     position: relative;
+    margin-inline: 8px;
+    border-radius: 8px;
+  }
+  .inbox-row > .navigation-item {
+    inline-size: 100%;
+    margin-inline: 0;
   }
   .notebook-row:hover .notebook-detail,
   .notebook-row:has(:focus-visible) .notebook-detail,
@@ -335,15 +346,15 @@
     display: none;
     visibility: hidden;
   }
-  /* Only the pill's own width is taken from the name: the pill ends 10px from
+  /* Only the pill's own width is taken from the name: the pill ends 6px from
      the edge and the name stops 4px before it. */
   .notebook-row:hover .notebook-select,
   .notebook-row:has(:focus-visible) .notebook-select {
-    padding-inline-end: calc(58px + var(--10px) + var(--4px) - var(--16px));
+    padding-inline-end: calc(58px + 6px + var(--4px) - 8px);
   }
   .inbox-row:hover > .navigation-item,
   .inbox-row:has(:focus-visible) > .navigation-item {
-    padding-inline-end: calc(58px + var(--10px) + var(--4px));
+    padding-inline-end: calc(58px + 6px + var(--4px));
   }
   .notebook-breadcrumbs {
     padding: 4px 8px 10px;
@@ -401,7 +412,9 @@
     min-block-size: 30px;
     padding-inline: var(--16px) var(--10px);
     color: var(--sidebar-menu-section-color);
-    font-size: var(--small);
+    font-size: var(--tiny);
+    font-weight: var(--font-weights-semibold);
+    letter-spacing: 0.02em;
     list-style: none;
     cursor: pointer;
     user-select: none;
@@ -424,6 +437,9 @@
   .sidebar-empty-state {
     margin: var(--6px) var(--16px);
     font-size: var(--small);
+    color: var(--muted-text-color);
+  }
+  .sidebar-all-tags {
     color: var(--muted-text-color);
   }
   .sidebar-tag-search {
@@ -472,9 +488,45 @@
     color: var(--sidebar-sync-status-view-text-color);
     font-size: var(--tiny);
   }
+  .sidebar-footer {
+    padding: 6px 8px 8px;
+  }
+  .sidebar-footer button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    inline-size: 100%;
+    min-block-size: 28px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .sidebar-footer button:hover {
+    background: var(--sidebar-menu-item-inactive-background);
+  }
+  .sync-summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sidebar-footer [data-tone='local'] .local-status-dot {
+    background: currentColor;
+    opacity: 0.5;
+  }
+  .sidebar-footer [data-tone='busy'] .local-status-dot {
+    background: var(--primary-color);
+  }
+  .sidebar-footer [data-tone='error'] .local-status-dot {
+    background: var(--color-red-500, #e5484d);
+  }
   .local-status-dot {
-    inline-size: 5px;
-    block-size: 5px;
+    flex: none;
+    inline-size: 7px;
+    block-size: 7px;
     border-radius: 50%;
     background: var(--note-status-completed);
   }
@@ -496,7 +548,7 @@
   }
   .navigation-item[class*='status-'] {
     color: var(--sidebar-menu-item-color);
-    padding-inline-start: calc(var(--16px) + var(--18px));
+    padding-inline-start: calc(8px + var(--18px));
   }
   :is(.status-active, .status-completed, .status-dropped) > svg circle,
   svg:is(.status-active, .status-completed, .status-dropped) circle {
@@ -611,12 +663,16 @@
     list-style: none;
     overflow: auto;
   }
+  .note-items > li:has(> .note-list-item) {
+    padding: 3px 8px;
+    border-block-end: var(--note-list-view-item-separator-border);
+  }
   .note-list-item {
     display: block;
     inline-size: 100%;
     border: 0;
-    border-block-end: var(--note-list-view-item-separator-border);
-    padding: var(--12px) var(--16px);
+    border-radius: 10px;
+    padding: 9px 8px;
     color: var(--note-list-view-item-color);
     background: transparent;
     text-align: start;
@@ -639,6 +695,19 @@
   .note-list-item[data-active='true'] time,
   .note-list-item[data-active='true'] .task-summary {
     color: inherit;
+  }
+  :root[data-density='compact'] .note-list-item {
+    padding-block: 4px;
+  }
+  :root[data-density='compact'] .note-list-item-excerpt {
+    display: none;
+  }
+  :root[data-density='compact'] .note-row-metadata {
+    margin-block-start: 2px;
+    row-gap: 3px;
+  }
+  :root[data-density='compact'] .note-row-title {
+    -webkit-line-clamp: 1;
   }
   .note-row-title {
     display: -webkit-box;
@@ -710,18 +779,22 @@
     white-space: nowrap;
     color: var(--muted-text-color);
   }
-  .task-summary progress {
+  .task-summary progress,
+  .task-progress-view progress {
     inline-size: 32px;
     block-size: 5px;
     border: 0;
     border-radius: 3px;
     overflow: hidden;
   }
-  .task-summary progress::-webkit-progress-bar {
-    background: var(--task-progress-view-background-color);
+  .task-summary progress::-webkit-progress-bar,
+  .task-progress-view progress::-webkit-progress-bar {
+    /* Visible at 0 too, whatever the theme's own track colour is. */
+    background: color-mix(in srgb, currentColor 28%, transparent);
   }
-  .task-summary progress::-webkit-progress-value {
-    background: var(--task-progress-view-foreground-color);
+  .task-summary progress::-webkit-progress-value,
+  .task-progress-view progress::-webkit-progress-value {
+    background: currentColor;
   }
   .tag-badge {
     display: inline-block;
@@ -733,6 +806,19 @@
     color: var(--tag-text);
     background: var(--tag-background);
     white-space: nowrap;
+  }
+  /* A tag wider than the list is shortened instead of cut by its edge. */
+  .note-list-item .tag-badge {
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+  .note-list-item [data-filter-tag] {
+    display: inline-flex;
+    min-inline-size: 0;
+    max-inline-size: 100%;
   }
   .tag-dot {
     flex: none;
@@ -766,12 +852,14 @@
     pointer-events: auto;
   }
   .sort-menu,
-  .editor-more {
+  .editor-more,
+  .editor-share {
     position: relative;
     flex: none;
   }
   .sort-menu > summary,
-  .editor-more > summary {
+  .editor-more > summary,
+  .editor-share > summary {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -784,7 +872,11 @@
     -webkit-app-region: no-drag;
   }
   .sort-menu > summary::-webkit-details-marker,
-  .editor-more > summary::-webkit-details-marker {
+  .editor-share > summary[aria-disabled='true'] {
+    opacity: 0.4;
+  }
+  .editor-more > summary::-webkit-details-marker,
+  .editor-share > summary::-webkit-details-marker {
     display: none;
   }
   .popover {
@@ -796,20 +888,20 @@
     background: var(--input-background);
     box-shadow: var(--floating-shadow);
     border: 1px solid var(--border-color);
-    border-radius: var(--6px);
-    padding: var(--4px);
+    border-radius: 10px;
+    padding: 5px;
   }
   .popover button {
     display: flex;
     align-items: center;
     gap: var(--8px);
     inline-size: 100%;
-    padding: var(--8px);
+    padding: 7px var(--8px);
     border: 0;
     background: transparent;
     text-align: start;
     font-size: var(--small);
-    border-radius: var(--4px);
+    border-radius: 6px;
   }
   .popover button:hover {
     background: var(--input-highlight-background);

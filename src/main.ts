@@ -53,10 +53,10 @@ import {
   runStdioBridge,
 } from './main/local-api/stdio-bridge';
 import {
-  claudeDesktopConfigPath,
-  connectClaudeDesktop,
-  disconnectClaudeDesktop,
-  isClaudeDesktopConnected,
+  mcpClientConfigPath,
+  connectMcpClient,
+  disconnectMcpClient,
+  isMcpClientConnected,
   mcpLaunchCommand,
 } from './main/local-api/mcp-clients';
 import { readClippedPage } from './main/note-import';
@@ -93,13 +93,22 @@ import { ModuleRegistry } from './application/module-registry';
 import { registerNoteCommands } from './application/note-commands';
 import { openDatabase } from './infrastructure/sqlite/database';
 import { JsonConfigStorage } from './infrastructure/config/json-config-storage';
-import { SqliteNoteRepository } from './infrastructure/sqlite/sqlite-note-repository';
+import {
+  SqliteNoteRepository,
+  noOperationLog,
+} from './infrastructure/sqlite/sqlite-note-repository';
+import {
+  maintainDatabase,
+  scheduleMaintenance,
+} from './infrastructure/sqlite/maintenance';
 import { SqliteSyncOutbox } from './infrastructure/sqlite/sqlite-sync-outbox';
 import { registerNoteIpcHandlers } from './main/ipc/note-handlers';
 import { registerPreferencesHandlers } from './main/ipc/preferences-handlers';
 import { registerLibraryHandlers } from './main/ipc/library-handlers';
 import { SqliteLibraryRepository } from './infrastructure/sqlite/sqlite-library-repository';
-import { createContentSecurityPolicy } from './main/security';
+import { openAppFromBridge } from './main/local-api/bridge-reopen';
+import { separateDevelopmentProfile } from './main/development-profile';
+import { createContentSecurityPolicy, isEmbedRequest } from './main/security';
 import { getConfigPath, getDatabasePath } from './main/storage';
 import {
   createMainWindowOptions,
@@ -143,6 +152,7 @@ if (started) {
 // Plugins run in the main window with Node, like Inkdrop, which the global
 // renderer sandbox would forbid. Without enabled plugins everything stays
 // sandboxed. The mode is fixed for the session; a change asks to restart.
+separateDevelopmentProfile(app);
 const startedWithPlugins = (() => {
   try {
     const startup = new Configuration(
@@ -191,13 +201,12 @@ const noteLinks = createNoteLinkRouter({
   reveal: showMainWindow,
 });
 
-// `pnpm start` shares the profile with the installed app. While that one is
-// open the development process hands over and closes; without this warning it
-// would look as if nothing happened.
+// A second `pnpm start` hands over to the first and closes; without this
+// warning it would look as if nothing happened.
 function warnDevelopmentLocked() {
   if (app.isPackaged) return;
   const message =
-    'InkNote ya está abierto (por ejemplo, la app instalada) y usa el mismo perfil. Ciérralo y vuelve a ejecutar pnpm start.';
+    'Ya hay un pnpm start de InkNote abierto con este perfil. Ciérralo y vuelve a ejecutarlo.';
   console.error(`\n${message}\n`);
   dialog.showErrorBox('InkNote ya está abierto', message);
 }
@@ -206,7 +215,10 @@ function warnDevelopmentLocked() {
 // opens no window and takes no instance lock: it only bridges stdin/stdout to
 // the local server of the open app.
 const mcpStdio = process.argv.includes('--mcp-stdio');
-if (mcpStdio) app.dock?.hide();
+if (mcpStdio) {
+  app.dock?.hide();
+  openAppFromBridge(app);
+}
 const isPrimaryInstance =
   !mcpStdio &&
   claimSingleInstance(
@@ -374,8 +386,12 @@ function createAppUpdates(activeConfiguration: Configuration) {
 
 function installSessionSecurity() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    // The plugin host sends a stricter policy of its own.
-    if (details.url === pluginHostUrl)
+    // The plugin host sends a stricter policy of its own, and an embedded page
+    // keeps its site's: ours would forbid showing it in a frame.
+    if (
+      details.url === pluginHostUrl ||
+      isEmbedRequest(details.url, details.frame, pluginHostUrl)
+    )
       return callback({ responseHeaders: details.responseHeaders });
     callback({
       responseHeaders: {
@@ -407,7 +423,11 @@ function hardenWindow(window: BrowserWindow) {
   // A plugin frame could otherwise send data out by navigating or using WebRTC.
   window.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   window.webContents.on('will-frame-navigate', (event) => {
-    if (!event.isMainFrame && event.url !== pluginHostUrl)
+    if (
+      !event.isMainFrame &&
+      event.url !== pluginHostUrl &&
+      !isEmbedRequest(event.url, event.frame, pluginHostUrl)
+    )
       event.preventDefault();
   });
   window.webContents.on('will-navigate', (event) => {
@@ -817,6 +837,7 @@ function initializeCoreModules(): Configuration {
   let localApiHandlers: ReturnType<typeof registerLocalApiHandlers> | null =
     null;
   let syncHandlers: ReturnType<typeof registerSyncHandlers> | null = null;
+  let stopMaintenance: (() => void) | null = null;
   modules.register({
     id: 'core.notes',
     activate: () => {
@@ -829,7 +850,17 @@ function initializeCoreModules(): Configuration {
       let ipcRegistration: Disposable | null = null;
       try {
         const syncOutbox = new SqliteSyncOutbox(localDatabase);
-        const repository = new SqliteNoteRepository(localDatabase, syncOutbox);
+        const repository = new SqliteNoteRepository(
+          localDatabase,
+          noOperationLog,
+        );
+        stopMaintenance = scheduleMaintenance(() =>
+          maintainDatabase(
+            localDatabase,
+            new Date(),
+            activeConfig.get(coreConfig.appearance).revisionHistory,
+          ),
+        );
         const userData = app.getPath('userData');
         const library = new SqliteLibraryTransfer(localDatabase, repository);
         const prunePreferences = (missing: (id: string) => boolean) => {
@@ -901,6 +932,8 @@ function initializeCoreModules(): Configuration {
               username: localApiUsername,
               password,
               version: app.getVersion(),
+              readOnly: () =>
+                activeConfig.get(coreConfig.appearance).localApiReadOnly,
               allowedOrigins: () =>
                 activeConfig.get(coreConfig.appearance)
                   .localApiExtensionOrigins,
@@ -932,8 +965,8 @@ function initializeCoreModules(): Configuration {
           getMainWebContents: () => mainWindow?.webContents ?? null,
           status: () => localApi!.status(),
           regenerate: () => localApi!.regenerate(),
-          claudeDesktop: async (action) => {
-            const file = claudeDesktopConfigPath(process.platform, {
+          mcpClient: async ({ client, action }) => {
+            const file = mcpClientConfigPath(client, process.platform, {
               home: app.getPath('home'),
               appData: app.getPath('appData'),
             });
@@ -942,10 +975,10 @@ function initializeCoreModules(): Configuration {
               execPath: process.execPath,
               appPath: app.getAppPath(),
             });
-            if (action === 'connect') await connectClaudeDesktop(file, launch);
-            if (action === 'disconnect') await disconnectClaudeDesktop(file);
+            if (action === 'connect') await connectMcpClient(file, launch);
+            if (action === 'disconnect') await disconnectMcpClient(file);
             return {
-              connected: await isClaudeDesktopConnected(file),
+              connected: await isMcpClientConnected(file),
               path: file,
               launch,
             };
@@ -1062,6 +1095,8 @@ function initializeCoreModules(): Configuration {
         noteCommands = commandRegistration;
         noteIpcHandlers = ipcRegistration;
       } catch (error) {
+        stopMaintenance?.();
+        stopMaintenance = null;
         syncHandlers?.dispose();
         syncHandlers = null;
         syncController?.dispose();
@@ -1083,6 +1118,8 @@ function initializeCoreModules(): Configuration {
       }
     },
     deactivate: () => {
+      stopMaintenance?.();
+      stopMaintenance = null;
       syncHandlers?.dispose();
       syncHandlers = null;
       syncController?.dispose();

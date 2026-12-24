@@ -81,6 +81,19 @@ function expectSecondNote(store: WorkspaceStoreApi) {
 }
 
 describe('renderer reload session restoration', () => {
+  it('remembers that Inbox was open', async () => {
+    const { api } = createApi({ list: async () => success([firstNote]) });
+    const { store } = await startWorkspace(api);
+    await store.getState().navigate({ type: 'notebook', id: 'unfiled' });
+    await vi.waitFor(() =>
+      expect(store.getState().noteList.status).toBe('ready'),
+    );
+    expect(sessionForReload(store).navigation).toEqual({
+      type: 'notebook',
+      id: 'unfiled',
+    });
+  });
+
   it('keeps note history across reload without duplicating note content in session storage', async () => {
     const { api } = createApi({
       list: async () => success([firstNote, secondNote]),

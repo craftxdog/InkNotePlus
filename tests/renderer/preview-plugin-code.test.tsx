@@ -77,3 +77,29 @@ it("keeps the preview working when a plugin component fails, and offers Inkdrop'
   expect(screen.getByText(/final/)).toBeTruthy();
   error.mockRestore();
 });
+
+it('shows an embed for a URL alone in its paragraph and leaves other links', () => {
+  const { embeddings } = pluginMarkdown.markdownRenderer;
+  const url = 'https://video.example/1';
+  render(
+    <WorkspaceProvider store={createWorkspaceStore(createApi().api)}>
+      <MarkdownPreview
+        body={`${url}\n\nMira ${url} aquí\n\n[texto](${url})\n`}
+      />
+    </WorkspaceProvider>,
+  );
+  act(() =>
+    embeddings.register({
+      id: 'embed:test',
+      test: (value) => value.startsWith('https://video.example/'),
+      getComponent: () => Embed,
+    }),
+  );
+  expect(screen.getAllByText(`embed:${url}`)).toHaveLength(1);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  act(() => embeddings.unregister('embed:test'));
+  expect(screen.getAllByRole('link')).toHaveLength(3);
+});
+function Embed({ href }: { href?: string }) {
+  return <output>embed:{href}</output>;
+}

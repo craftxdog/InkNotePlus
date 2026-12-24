@@ -11,12 +11,16 @@ import type { LineWrapping } from '../../shared/preferences';
 
 // Inkdrop 6.2: Off, All Lines, Prose Only and Unwrap at Cursor.
 // https://forum.inkdrop.app/t/inkdrop-desktop-v6-2-0/5603
-// Table rows never wrap, so their pipes stay lined up in every mode.
+// A table follows the same rule as code: while you edit it, or in prose mode,
+// its rows stay whole and the pipes lined up. Elsewhere it wraps, so one wide
+// table does not make the whole note scroll sideways. Without `wrapTables` no
+// table ever wraps.
 export function unwrappedBlocks(
   state: EditorState,
   mode: LineWrapping,
   from = 0,
   to = state.doc.length,
+  wrapTables = true,
 ) {
   const blocks: Array<{ from: number; to: number }> = [];
   if (mode === 'off') return blocks;
@@ -26,7 +30,7 @@ export function unwrappedBlocks(
     enter(node) {
       if (!['FencedCode', 'CodeBlock', 'Table'].includes(node.name)) return;
       if (
-        node.name === 'Table' ||
+        (node.name === 'Table' && !wrapTables) ||
         mode === 'prose' ||
         (mode === 'cursor' &&
           state.selection.ranges.some(
@@ -40,7 +44,7 @@ export function unwrappedBlocks(
   return blocks;
 }
 
-export function lineWrappingExtension(mode: LineWrapping) {
+export function lineWrappingExtension(mode: LineWrapping, wrapTables = true) {
   if (mode === 'off') return [];
   const decorate = (view: EditorView) => {
     const lines = new Set<number>();
@@ -50,6 +54,7 @@ export function lineWrappingExtension(mode: LineWrapping) {
         mode,
         visible.from,
         visible.to,
+        wrapTables,
       )) {
         const first = view.state.doc.lineAt(Math.max(block.from, visible.from));
         const last = view.state.doc.lineAt(Math.min(block.to, visible.to));

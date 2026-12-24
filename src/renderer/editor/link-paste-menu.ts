@@ -34,6 +34,33 @@ interface LinkMenu {
 const menuOptions = Facet.define<LinkMenuOptions, LinkMenuOptions | null>({
   combine: (values) => values[0] ?? null,
 });
+export interface LinkFormat {
+  label: string;
+  content: string;
+  order?: number;
+}
+/** Inkdrop's `editor.linkFormatsConfig`: more ways to insert a pasted URL. */
+export const linkFormatsConfig = Facet.define<{
+  getInitialFormats?: (url: string) => LinkFormat[];
+}>();
+function pluginFormats(state: EditorState, url: string) {
+  return (
+    state
+      .facet(linkFormatsConfig)
+      .flatMap((config) => {
+        try {
+          return config.getInitialFormats?.(url) ?? [];
+        } catch {
+          return [];
+        }
+      })
+      // The preview shows no raw HTML frames. The embed plugins already show the
+      // content of a URL that stays alone in its paragraph.
+      .filter(({ content }) => !/^\s*<iframe/i.test(content))
+      .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+  );
+}
+
 const openMenu = StateEffect.define<LinkMenu>();
 const closeMenu = StateEffect.define<null>();
 const updateTitle =
@@ -161,6 +188,14 @@ const createMenu: Tooltip['create'] = (view) => {
     title.title = menu?.status === 'ready' ? menu.title : '';
   };
   dom.append(keep, link, title);
+  const opened = currentMenu(view.state);
+  for (const format of opened ? pluginFormats(view.state, opened.url) : [])
+    dom.append(
+      menuButton(format.label, () => {
+        const menu = currentMenu(view.state);
+        if (menu) replaceUrl(view, menu, format.content, format.content.length);
+      }),
+    );
   render(view.state);
   return {
     dom,

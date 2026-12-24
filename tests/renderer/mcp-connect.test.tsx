@@ -11,7 +11,7 @@ import { IntegrationSettings } from '../../src/renderer/components/integration-s
 import { WorkspaceProvider } from '../../src/renderer/state/workspace-context';
 import { createWorkspaceStore } from '../../src/renderer/state/workspace-store';
 import { success } from '../../src/shared/ipc';
-import type { ClaudeDesktopAction } from '../../src/shared/local-api';
+import type { McpClientInput } from '../../src/shared/local-api';
 import { createApi } from '../support/renderer-api';
 
 const copied: string[] = [];
@@ -32,7 +32,7 @@ const launch = {
 function setup(error?: 'invalid_config') {
   const { api } = createApi();
   let connected = false;
-  const calls: ClaudeDesktopAction[] = [];
+  const calls: McpClientInput['action'][] = [];
   api.localApi.status = async () =>
     success({
       enabled: true,
@@ -43,7 +43,12 @@ function setup(error?: 'invalid_config') {
       persisted: true,
       error: null,
     });
-  api.localApi.claudeDesktop = async (action) => {
+  api.localApi.mcpClient = async ({ client, action }) => {
+    if (client !== 'claude-desktop')
+      return {
+        ok: true,
+        data: { connected: false, path: `/Users/a/${client}.json`, launch },
+      };
     calls.push(action);
     if (error && action === 'connect')
       return { ok: false, error: { code: error } };
@@ -68,6 +73,7 @@ it('connects and disconnects Claude Desktop in one click', async () => {
   );
   await screen.findByText(/Reinicia Claude Desktop/);
   expect(screen.getByText('Conectado')).toBeTruthy();
+  expect(screen.getAllByText('No conectado')).toHaveLength(3);
   fireEvent.click(
     screen.getByRole('button', { name: 'Desconectar Claude Desktop' }),
   );
@@ -89,11 +95,12 @@ it('copies stdio configurations for other clients without the password', async (
   setup();
   for (const name of [
     'Copiar comando para Claude Code',
-    'Copiar configuración para Cursor y Windsurf',
+    'Copiar configuración para otros clientes (JSON)',
     'Copiar configuración para VS Code',
+    'Copiar configuración para Codex',
   ])
     fireEvent.click(await screen.findByRole('button', { name }));
-  await waitFor(() => expect(copied).toHaveLength(3));
+  await waitFor(() => expect(copied).toHaveLength(4));
   expect(copied[0]).toBe(
     'claude mcp add --scope user inknote -- "/Applications/InkNote.app/Contents/MacOS/InkNote" --mcp-stdio',
   );
@@ -101,19 +108,22 @@ it('copies stdio configurations for other clients without the password', async (
   expect(JSON.parse(copied[2])).toEqual({
     servers: { inknote: { type: 'stdio', ...launch } },
   });
+  expect(copied[3]).toBe(
+    `[mcp_servers.inknote]\ncommand = "${launch.command}"\nargs = ["--mcp-stdio"]\n`,
+  );
   for (const text of copied) expect(text).not.toContain('secret-password');
 });
 
 it('offers nothing to connect while the local server is off', async () => {
   const { api } = createApi();
-  const claudeDesktop = vi.fn(api.localApi.claudeDesktop);
-  api.localApi.claudeDesktop = claudeDesktop;
+  const mcpClient = vi.fn(api.localApi.mcpClient);
+  api.localApi.mcpClient = mcpClient;
   render(
     <WorkspaceProvider store={createWorkspaceStore(api)}>
       <IntegrationSettings />
     </WorkspaceProvider>,
   );
-  await waitFor(() => expect(claudeDesktop).not.toHaveBeenCalled());
+  await waitFor(() => expect(mcpClient).not.toHaveBeenCalled());
   expect(
     screen.queryByRole('button', { name: 'Conectar con Claude Desktop' }),
   ).toBeNull();

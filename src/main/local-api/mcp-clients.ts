@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { McpClient } from '../../shared/local-api';
 
 export interface McpLaunch {
   command: string;
@@ -8,9 +9,28 @@ export interface McpLaunch {
 
 const serverName = 'inknote';
 
+// Clients that keep their servers under `mcpServers` in a JSON file.
+export function mcpClientConfigPath(
+  client: McpClient,
+  platform: NodeJS.Platform,
+  folders: { home: string; appData: string },
+) {
+  const { join } = platform === 'win32' ? path.win32 : path.posix;
+  switch (client) {
+    case 'claude-desktop':
+      return claudeDesktopConfigPath(platform, folders);
+    case 'cursor':
+      return join(folders.home, '.cursor', 'mcp.json');
+    case 'windsurf':
+      return join(folders.home, '.codeium', 'windsurf', 'mcp_config.json');
+    case 'gemini-cli':
+      return join(folders.home, '.gemini', 'settings.json');
+  }
+}
+
 // Where Claude Desktop keeps its MCP servers.
 // https://modelcontextprotocol.io/quickstart/user
-export function claudeDesktopConfigPath(
+function claudeDesktopConfigPath(
   platform: NodeJS.Platform,
   { home, appData }: { home: string; appData: string },
 ) {
@@ -70,7 +90,7 @@ async function readConfig(file: string): Promise<ClientConfig | null> {
   throw new Error('invalid_config');
 }
 
-// Writes through a temporary file so Claude never reads a half-written one.
+// Writes through a temporary file so the client never reads a half-written one.
 async function writeConfig(file: string, value: ClientConfig) {
   await mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.inknote-tmp`;
@@ -80,7 +100,7 @@ async function writeConfig(file: string, value: ClientConfig) {
 
 // Adds or replaces only InkNote's entry. The entry holds no password: the
 // bridge reads it from the system keychain each time it runs.
-export async function connectClaudeDesktop(file: string, launch: McpLaunch) {
+export async function connectMcpClient(file: string, launch: McpLaunch) {
   const config = (await readConfig(file)) ?? {};
   await writeConfig(file, {
     ...config,
@@ -88,14 +108,14 @@ export async function connectClaudeDesktop(file: string, launch: McpLaunch) {
   });
 }
 
-export async function disconnectClaudeDesktop(file: string) {
+export async function disconnectMcpClient(file: string) {
   const config = await readConfig(file);
   if (!config?.mcpServers || !(serverName in config.mcpServers)) return;
   const { [serverName]: _removed, ...servers } = config.mcpServers;
   await writeConfig(file, { ...config, mcpServers: servers });
 }
 
-export async function isClaudeDesktopConnected(file: string) {
+export async function isMcpClientConnected(file: string) {
   try {
     const config = await readConfig(file);
     return !!config?.mcpServers && serverName in config.mcpServers;

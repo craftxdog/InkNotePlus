@@ -176,6 +176,29 @@ describe('local API requests', () => {
     expect((await send('/')).status).toBe(200);
   });
 
+  it('refuses to write over HTTP in read-only mode', async () => {
+    const reader = createLocalApiServer({
+      backend: context.backend,
+      username: 'inknote',
+      password,
+      version: '1',
+      readOnly: () => true,
+    });
+    const readerPort = await reader.listen(0);
+    const request = (method: string) =>
+      fetch(`http://127.0.0.1:${readerPort}/notes`, {
+        method,
+        headers: {
+          authorization: `Basic ${btoa(`inknote:${password}`)}`,
+          'content-type': 'application/json',
+        },
+        ...(method === 'POST' ? { body: '{"title":"T"}' } : {}),
+      });
+    expect((await request('GET')).status).toBe(200);
+    expect((await request('POST')).status).toBe(403);
+    await reader.close();
+  });
+
   it('reports a port already in use', async () => {
     const other = createLocalApiServer({
       backend: context.backend,

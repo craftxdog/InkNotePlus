@@ -85,7 +85,7 @@ describe('React workspace', () => {
     const bridge = createApi({ list: async () => success([]) });
     const store = createWorkspaceStore(bridge.api);
     const { unmount } = render(<App store={store} />);
-    await screen.findByText('No hay notas en esta vista.');
+    await screen.findByText('No hay notas en esta vista');
     fireEvent.click(screen.getByRole('button', { name: 'Preferencias' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Temas' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Tema' }), {
@@ -117,7 +117,7 @@ describe('React workspace', () => {
         <App store={createWorkspaceStore(bridge.api)} />
       </StrictMode>,
     );
-    await screen.findByText('No hay notas en esta vista.');
+    await screen.findByText('No hay notas en esta vista');
     expect(bridge.listenerCount).toBe(1);
     unmount();
     expect(bridge.listenerCount).toBe(0);

@@ -58,10 +58,10 @@ import {
 import {
   LOCAL_API_CHANNELS,
   localApiResultSchema,
-  claudeDesktopActionSchema,
-  claudeDesktopResultSchema,
-  type ClaudeDesktopAction,
-  type ClaudeDesktopResult,
+  mcpClientInputSchema,
+  mcpClientResultSchema,
+  type McpClientInput,
+  type McpClientResult,
   localApiStatusSchema,
   type LocalApiStatus,
 } from '../shared/local-api';
@@ -134,6 +134,14 @@ import {
   backupDirectoryResultSchema,
   backupStatusResultSchema,
   backupStatusSchema,
+  backupCopiesResultSchema,
+  backupCheckResultSchema,
+  emptyTransferResultSchema,
+  restoreBackupCopySchema,
+  shareNoteSchema,
+  type BackupCheck,
+  type BackupCopy,
+  type ShareNoteInput,
   exportNoteSchema,
   exportResultSchema,
   restoreResultSchema,
@@ -221,6 +229,11 @@ export interface InkNoteApi {
     disableBackup(): Promise<Result<BackupStatus>>;
     runBackup(): Promise<Result<BackupStatus>>;
     restoreBackup(): Promise<Result<RestoreSummary | null>>;
+    backupCopies(): Promise<Result<BackupCopy[]>>;
+    restoreBackupCopy(id: string): Promise<Result<RestoreSummary | null>>;
+    verifyBackup(): Promise<Result<BackupCheck>>;
+    revealBackup(): Promise<Result<null>>;
+    shareNote(input: ShareNoteInput): Promise<Result<null>>;
     exportNote(input: ExportNoteInput): Promise<Result<ExportSummary | null>>;
     exportLibrary(): Promise<Result<ExportSummary | null>>;
     importNotes(input: ImportNotesInput): Promise<Result<ImportSummary | null>>;
@@ -290,7 +303,7 @@ export interface InkNoteApi {
     status(): Promise<Result<LocalApiStatus>>;
     regenerate(): Promise<Result<LocalApiStatus>>;
     onChange(listener: (status: LocalApiStatus) => void): () => void;
-    claudeDesktop(action: ClaudeDesktopAction): Promise<ClaudeDesktopResult>;
+    mcpClient(action: McpClientInput): Promise<McpClientResult>;
   };
   keymap: {
     get(): Promise<Result<KeymapFile>>;
@@ -378,6 +391,28 @@ export function createInkNoteApi(
         transferCall(TRANSFER_CHANNELS.runBackup, backupStatusResultSchema),
       restoreBackup: () =>
         transferCall(TRANSFER_CHANNELS.restoreBackup, restoreResultSchema),
+      backupCopies: () =>
+        transferCall(TRANSFER_CHANNELS.backupCopies, backupCopiesResultSchema),
+      restoreBackupCopy: (id) =>
+        invoke(
+          ipcRenderer,
+          TRANSFER_CHANNELS.restoreBackupCopy,
+          { id },
+          restoreBackupCopySchema,
+          restoreResultSchema,
+        ),
+      verifyBackup: () =>
+        transferCall(TRANSFER_CHANNELS.verifyBackup, backupCheckResultSchema),
+      revealBackup: () =>
+        transferCall(TRANSFER_CHANNELS.revealBackup, emptyTransferResultSchema),
+      shareNote: (input) =>
+        invoke(
+          ipcRenderer,
+          TRANSFER_CHANNELS.shareNote,
+          input,
+          shareNoteSchema,
+          emptyTransferResultSchema,
+        ),
       exportNote: (input) =>
         invoke(
           ipcRenderer,
@@ -733,19 +768,16 @@ export function createInkNoteApi(
           z.undefined(),
           localApiResultSchema,
         ),
-      async claudeDesktop(action) {
-        const unavailable: ClaudeDesktopResult = {
+      async mcpClient(action) {
+        const unavailable: McpClientResult = {
           ok: false,
           error: { code: 'unavailable' },
         };
-        const parsed = claudeDesktopActionSchema.safeParse(action);
+        const parsed = mcpClientInputSchema.safeParse(action);
         if (!parsed.success) return unavailable;
         try {
-          const result = claudeDesktopResultSchema.safeParse(
-            await ipcRenderer.invoke(
-              LOCAL_API_CHANNELS.claudeDesktop,
-              parsed.data,
-            ),
+          const result = mcpClientResultSchema.safeParse(
+            await ipcRenderer.invoke(LOCAL_API_CHANNELS.mcpClient, parsed.data),
           );
           return result.success ? result.data : unavailable;
         } catch {

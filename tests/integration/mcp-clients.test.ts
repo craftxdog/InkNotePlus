@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  claudeDesktopConfigPath,
-  connectClaudeDesktop,
-  disconnectClaudeDesktop,
-  isClaudeDesktopConnected,
+  mcpClientConfigPath,
+  connectMcpClient,
+  disconnectMcpClient,
+  isMcpClientConnected,
   mcpLaunchCommand,
 } from '../../src/main/local-api/mcp-clients';
 
@@ -26,12 +26,15 @@ const launch = {
 describe('Claude Desktop connection', () => {
   it('finds the configuration file on each system', () => {
     expect(
-      claudeDesktopConfigPath('darwin', { home: '/Users/a', appData: '' }),
+      mcpClientConfigPath('claude-desktop', 'darwin', {
+        home: '/Users/a',
+        appData: '',
+      }),
     ).toBe(
       '/Users/a/Library/Application Support/Claude/claude_desktop_config.json',
     );
     expect(
-      claudeDesktopConfigPath('win32', {
+      mcpClientConfigPath('claude-desktop', 'win32', {
         home: 'C:\\Users\\a',
         appData: 'C:\\Users\\a\\AppData\\Roaming',
       }),
@@ -39,8 +42,27 @@ describe('Claude Desktop connection', () => {
       'C:\\Users\\a\\AppData\\Roaming\\Claude\\claude_desktop_config.json',
     );
     expect(
-      claudeDesktopConfigPath('linux', { home: '/home/a', appData: '' }),
+      mcpClientConfigPath('claude-desktop', 'linux', {
+        home: '/home/a',
+        appData: '',
+      }),
     ).toBe('/home/a/.config/Claude/claude_desktop_config.json');
+  });
+
+  it('finds the configuration of the other clients', () => {
+    const folders = { home: '/home/a', appData: '' };
+    expect(mcpClientConfigPath('cursor', 'linux', folders)).toBe(
+      '/home/a/.cursor/mcp.json',
+    );
+    expect(mcpClientConfigPath('windsurf', 'darwin', folders)).toBe(
+      '/home/a/.codeium/windsurf/mcp_config.json',
+    );
+    expect(
+      mcpClientConfigPath('gemini-cli', 'win32', {
+        home: 'C:\\Users\\a',
+        appData: '',
+      }),
+    ).toBe('C:\\Users\\a\\.gemini\\settings.json');
   });
 
   it('launches the packaged app directly, and Electron with the app path in development', () => {
@@ -64,8 +86,8 @@ describe('Claude Desktop connection', () => {
   });
 
   it('creates the file, adds InkNote without a password and keeps other servers', async () => {
-    expect(await isClaudeDesktopConnected(config)).toBe(false);
-    await connectClaudeDesktop(config, launch);
+    expect(await isMcpClientConnected(config)).toBe(false);
+    await connectMcpClient(config, launch);
     expect(JSON.parse(await readFile(config, 'utf8'))).toEqual({
       mcpServers: { inknote: launch },
     });
@@ -79,14 +101,14 @@ describe('Claude Desktop connection', () => {
         },
       }),
     );
-    await connectClaudeDesktop(config, launch);
+    await connectMcpClient(config, launch);
     const saved = JSON.parse(await readFile(config, 'utf8'));
     expect(saved).toEqual({
       theme: 'dark',
       mcpServers: { other: { command: 'other' }, inknote: launch },
     });
     expect(JSON.stringify(saved)).not.toMatch(/password|authorization/i);
-    expect(await isClaudeDesktopConnected(config)).toBe(true);
+    expect(await isMcpClientConnected(config)).toBe(true);
   });
 
   it('disconnects by removing only the InkNote entry', async () => {
@@ -97,20 +119,20 @@ describe('Claude Desktop connection', () => {
         mcpServers: { other: { command: 'x' }, inknote: launch },
       }),
     );
-    await disconnectClaudeDesktop(config);
+    await disconnectMcpClient(config);
     expect(JSON.parse(await readFile(config, 'utf8'))).toEqual({
       mcpServers: { other: { command: 'x' } },
     });
-    expect(await isClaudeDesktopConnected(config)).toBe(false);
+    expect(await isMcpClientConnected(config)).toBe(false);
     // Disconnecting without a file changes nothing.
     await rm(config);
-    await disconnectClaudeDesktop(config);
+    await disconnectMcpClient(config);
   });
 
   it('never overwrites a configuration file it cannot read as JSON', async () => {
     await mkdir(path.dirname(config), { recursive: true });
     await writeFile(config, '{ broken');
-    await expect(connectClaudeDesktop(config, launch)).rejects.toThrow(
+    await expect(connectMcpClient(config, launch)).rejects.toThrow(
       'invalid_config',
     );
     expect(await readFile(config, 'utf8')).toBe('{ broken');

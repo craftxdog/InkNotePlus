@@ -1,10 +1,10 @@
 import type { IpcMain, WebContents } from 'electron';
 import { failure, success } from '../../shared/ipc';
 import {
-  claudeDesktopActionSchema,
+  mcpClientInputSchema,
   LOCAL_API_CHANNELS,
-  type ClaudeDesktopAction,
-  type ClaudeDesktopResult,
+  type McpClientInput,
+  type McpClientResult,
   type LocalApiStatus,
 } from '../../shared/local-api';
 import { isTrustedIpcEvent } from './note-handlers';
@@ -14,7 +14,7 @@ export function registerLocalApiHandlers(options: {
   getMainWebContents: () => WebContents | null;
   status: () => LocalApiStatus;
   regenerate: () => Promise<void>;
-  claudeDesktop: (action: ClaudeDesktopAction) => Promise<{
+  mcpClient: (action: McpClientInput) => Promise<{
     connected: boolean;
     path: string;
     launch: { command: string; args: string[] };
@@ -32,16 +32,16 @@ export function registerLocalApiHandlers(options: {
     return success(options.status());
   });
   options.ipc.handle(
-    LOCAL_API_CHANNELS.claudeDesktop,
-    async (event, input: unknown): Promise<ClaudeDesktopResult> => {
-      const action = claudeDesktopActionSchema.safeParse(input);
+    LOCAL_API_CHANNELS.mcpClient,
+    async (event, input: unknown): Promise<McpClientResult> => {
+      const action = mcpClientInputSchema.safeParse(input);
       if (
         !action.success ||
         !isTrustedIpcEvent(event, options.getMainWebContents())
       )
         return { ok: false, error: { code: 'unavailable' } };
       try {
-        return { ok: true, data: await options.claudeDesktop(action.data) };
+        return { ok: true, data: await options.mcpClient(action.data) };
       } catch (error) {
         return {
           ok: false,
@@ -59,7 +59,7 @@ export function registerLocalApiHandlers(options: {
     dispose() {
       options.ipc.removeHandler(LOCAL_API_CHANNELS.status);
       options.ipc.removeHandler(LOCAL_API_CHANNELS.regenerate);
-      options.ipc.removeHandler(LOCAL_API_CHANNELS.claudeDesktop);
+      options.ipc.removeHandler(LOCAL_API_CHANNELS.mcpClient);
     },
   };
 }

@@ -380,7 +380,7 @@ export function createWorkspaceStore(
       getLocalApiStatus: () => api.localApi.status(),
       regenerateLocalApiPassword: () => api.localApi.regenerate(),
       onLocalApiChanged: (listener) => api.localApi.onChange(listener),
-      claudeDesktop: (action) => api.localApi.claudeDesktop(action),
+      mcpClient: (action) => api.localApi.mcpClient(action),
       keymap: emptyKeymap,
       reloadWindow: api.reloadWindow,
       transfer: {
@@ -398,6 +398,16 @@ export function createWorkspaceStore(
           const result = await api.transfer.restoreBackup();
           if (result.ok && result.data) await refreshNotes(false, true);
           return result;
+        },
+        async restoreBackupCopy(id) {
+          if (!(await get().flushDrafts())) return failure('conflict');
+          const result = await api.transfer.restoreBackupCopy(id);
+          if (result.ok && result.data) await refreshNotes(false, true);
+          return result;
+        },
+        async shareNote(input) {
+          if (!(await get().flushDrafts())) return failure('conflict');
+          return api.transfer.shareNote(input);
         },
         async exportNote(input) {
           if (!(await get().flushDrafts())) return failure('conflict');
@@ -497,8 +507,12 @@ export function createWorkspaceStore(
       platform: 'linux',
       preferencesError: false,
       settingsOpen: false,
+      settingsSection: 'general',
       setSettingsOpen(settingsOpen) {
-        set({ settingsOpen });
+        set({ settingsOpen, settingsSection: 'general' });
+      },
+      openSettings(settingsSection) {
+        set({ settingsOpen: true, settingsSection });
       },
       updatePreferences(patch) {
         const parsed = preferencesPatchSchema.safeParse(patch);

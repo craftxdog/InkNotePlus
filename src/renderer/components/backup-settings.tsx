@@ -1,9 +1,30 @@
-import { useEffect, useState } from 'react';
-import { ArchiveRestore, FolderOpen } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ArchiveRestore,
+  FolderOpen,
+  FolderSearch,
+  ShieldCheck,
+} from 'lucide-react';
 import type { Result } from '../../shared/ipc';
-import type { BackupStatus } from '../../shared/transfer';
+import type {
+  BackupCopy,
+  BackupStatus,
+  RestoreSummary,
+} from '../../shared/transfer';
 import { useWorkspace } from '../state/workspace-context';
 import { SettingGroup } from './settings-controls';
+
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+const problems: Record<NonNullable<BackupStatus['problem']>, string> = {
+  missing:
+    'No se encuentra la carpeta de respaldo. Conecta el disco o elige otra carpeta.',
+  permission:
+    'InkNote no tiene permiso para escribir en la carpeta de respaldo.',
+  space: 'No queda espacio en el disco del respaldo.',
+  other: 'El respaldo automático no pudo escribir en la carpeta configurada.',
+};
 
 export function BackupSettings() {
   const transfer = useWorkspace((state) => state.transfer);
@@ -34,6 +55,25 @@ export function BackupSettings() {
       unsubscribe();
     };
   }, [transfer]);
+
+  const [copies, setCopies] = useState<BackupCopy[]>([]);
+  const directory = status?.directory;
+  const lastCompletedAt = status?.lastCompletedAt;
+  const refreshCopies = useCallback(async () => {
+    if (!directory) return setCopies([]);
+    const result = await transfer.backupCopies();
+    if (result.ok) setCopies(result.data);
+  }, [directory, transfer]);
+  useEffect(() => {
+    void refreshCopies();
+  }, [refreshCopies, lastCompletedAt]);
+  const restored = (summary: RestoreSummary | null) => {
+    if (!summary) return;
+    setMessage({
+      text: `Restauración completada · ${plural(summary.notes, 'nota', 'notas')} · ${plural(summary.notebooks, 'notebook', 'notebooks')} · ${plural(summary.copies, 'copia recuperada', 'copias recuperadas')}`,
+      error: false,
+    });
+  };
 
   async function run<T>(
     action: () => Promise<Result<T>>,
@@ -74,9 +114,10 @@ export function BackupSettings() {
           />
         </label>
         <p className="settings-description">
-          InkNote guarda los cambios en una subcarpeta InkNote Backup con notas,
-          notebooks, papelera e imágenes. Elige una ubicación fuera de los datos
-          de la app.
+          InkNote guarda cada cambio en una subcarpeta InkNote Backup con notas,
+          notebooks, papelera e imágenes, y conserva una copia por día durante
+          14 días. Elige una ubicación fuera de los datos de la app. Si ya había
+          un respaldo tuyo allí, continúa en él.
         </p>
         <div className="transfer-actions">
           <button
@@ -124,12 +165,45 @@ export function BackupSettings() {
                 onClick={() =>
                   void run(
                     transfer.runBackup,
-                    setStatus,
+                    (status) => {
+                      setStatus(status);
+                      void refreshCopies();
+                    },
                     'No se pudo actualizar el respaldo.',
                   )
                 }
               >
                 Respaldar ahora
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={working}
+                onClick={() =>
+                  void run(
+                    transfer.verifyBackup,
+                    ({ notes, images, copies }) =>
+                      setMessage({
+                        text: `Respaldo correcto · ${plural(notes, 'nota', 'notas')} · ${plural(images, 'imagen', 'imágenes')} · ${plural(copies, 'copia', 'copias')}`,
+                        error: false,
+                      }),
+                    'El respaldo está incompleto o dañado. Pulsa «Respaldar ahora» para repararlo.',
+                  )
+                }
+              >
+                <ShieldCheck size={16} />
+                Comprobar
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={working}
+                onClick={() =>
+                  void run(transfer.revealBackup, () => {}, problems.missing)
+                }
+              >
+                <FolderSearch size={16} />
+                Abrir carpeta
               </button>
               <button
                 type="button"
@@ -152,9 +226,7 @@ export function BackupSettings() {
           )}
         </div>
         {status?.state === 'error' && (
-          <p role="alert">
-            El respaldo automático no pudo escribir en la carpeta configurada.
-          </p>
+          <p role="alert">{problems[status.problem ?? 'other']}</p>
         )}
         <p className="settings-description" role="status">
           {status?.state === 'running'
@@ -168,9 +240,40 @@ export function BackupSettings() {
       </SettingGroup>
       <SettingGroup title="Restaurar biblioteca">
         <p className="settings-description">
-          Selecciona una carpeta de respaldo de InkNote. Las notas actuales se
-          conservan.
+          Vuelve a un día anterior o selecciona otra carpeta de respaldo. Las
+          notas actuales se conservan.
         </p>
+        {copies.length > 0 && (
+          <ul className="backup-copies" aria-label="Copias por día">
+            {copies.map((copy) => {
+              const date = new Date(copy.completedAt).toLocaleString(
+                undefined,
+                { dateStyle: 'medium', timeStyle: 'short' },
+              );
+              return (
+                <li key={copy.id}>
+                  <span>{date}</span>
+                  <small>{plural(copy.notes, 'nota', 'notas')}</small>
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label={`Restaurar la copia del ${date}`}
+                    disabled={working}
+                    onClick={() =>
+                      void run(
+                        () => transfer.restoreBackupCopy(copy.id),
+                        restored,
+                        'No se pudo restaurar esa copia.',
+                      )
+                    }
+                  >
+                    Restaurar
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <div className="transfer-actions">
           <button
             type="button"
@@ -179,20 +282,13 @@ export function BackupSettings() {
             onClick={() =>
               void run(
                 transfer.restoreBackup,
-                (summary) => {
-                  if (!summary) return;
-                  const { notes, notebooks, copies } = summary;
-                  setMessage({
-                    text: `Restauración completada · ${notes} ${notes === 1 ? 'nota' : 'notas'} · ${notebooks} ${notebooks === 1 ? 'notebook' : 'notebooks'} · ${copies} ${copies === 1 ? 'copia recuperada' : 'copias recuperadas'}`,
-                    error: false,
-                  });
-                },
+                restored,
                 'No se pudo restaurar. Comprueba que la carpeta contiene un respaldo completo de InkNote.',
               )
             }
           >
             <ArchiveRestore size={16} />
-            Restaurar…
+            Restaurar desde una carpeta…
           </button>
         </div>
       </SettingGroup>

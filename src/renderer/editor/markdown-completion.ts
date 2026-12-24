@@ -95,14 +95,30 @@ const inserting: CompletionSection = {
   header: completionSectionHeader,
 };
 
+// What can come before `/` on a line: quote markers, list markers and a task
+// box, nested in any order.
+const listMarker = String.raw`(?:[-+*]|\d{1,9}[.)])[\t ]+(?:\[[ xX]\][\t ]+)?`;
+const containers = String.raw`[\t ]*(?:(?:>|${listMarker})[\t ]*)*`;
+const onlyContainers = new RegExp(`^${containers}$`);
+const slashTrigger = new RegExp(
+  String.raw`^${containers}/[\p{L}\p{N} -]*$`,
+  'u',
+);
+
 function contextTemplate(view: EditorView, template: string, from: number) {
   const line = view.state.doc.lineAt(from);
   const prefix = view.state.sliceDoc(line.from, from);
-  if (!/^(?: {0,3}>[\t ]?)*[\t ]*$/.test(prefix)) return template;
+  if (!onlyContainers.test(prefix)) return template;
   // CodeMirror adds the line's leading indentation itself. Continue only the
-  // quote markers here, so an indented quote is not indented twice.
-  const quote = prefix.replace(/^[\t ]*/, '');
-  return template.replaceAll('\n', `\n${quote}`);
+  // quote markers here, so an indented quote is not indented twice. A list item
+  // continues indented to its text, without repeating the marker.
+  const continuation = prefix
+    .replace(/^[\t ]*/, '')
+    .replace(
+      /((?:[-+*]|\d{1,9}[.)])[\t ]+)(?:\[[ xX]\][\t ]+)?/g,
+      (_match, marker: string) => ' '.repeat(marker.length),
+    );
+  return template.replaceAll('\n', `\n${continuation}`);
 }
 
 function option(
@@ -264,10 +280,7 @@ export function markdownCompletion(options: {
         })),
       };
     }
-    if (
-      !/^(?: {0,3}>[\t ]?)* {0,3}\/[\p{L}\p{N} -]*$/u.test(before) ||
-      state.sliceDoc(pos, line.to).trim()
-    )
+    if (!slashTrigger.test(before) || state.sliceDoc(pos, line.to).trim())
       return null;
     const slash = line.from + before.indexOf('/');
     const actions = [...slashOptions];

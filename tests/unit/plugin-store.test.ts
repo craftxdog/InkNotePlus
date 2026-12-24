@@ -320,6 +320,38 @@ describe('catalog installs', () => {
     expect(store.loadNative('mi-plugin')).not.toBeNull();
   });
 
+  it('runs a package marked as an ES module, also if it was already installed', () => {
+    const data = temp();
+    const store = createPluginStore(data);
+    const root = path.join(data, 'plugins', 'mi-plugin');
+    mkdirSync(path.join(root, 'lib'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'package.json'),
+      manifest({ main: './lib/index.js', type: 'module' }),
+    );
+    writeFileSync(
+      path.join(root, 'lib', 'index.js'),
+      // Minified, as mermaid 4.1.0 publishes it.
+      'export{n as default}from"./chunk.js";',
+    );
+    writeFileSync(
+      path.join(root, 'lib', 'chunk.js'),
+      'const n={};let t=1;export{n};',
+    );
+    expect(store.loadNative('mi-plugin')?.main).toBe('lib/index.js');
+    expect(readFileSync(path.join(root, 'lib', 'chunk.js'), 'utf8')).toContain(
+      'exports.n = n',
+    );
+    const saved = JSON.parse(
+      readFileSync(path.join(root, 'package.json'), 'utf8'),
+    );
+    expect(saved.type).toBeUndefined();
+    expect(saved.name).toBe('mi-plugin');
+    expect(readFileSync(path.join(root, 'lib', 'index.js'), 'utf8')).toMatch(
+      /require\(['"]\.\/chunk\.js['"]\)/,
+    );
+  });
+
   it('compiles "use babel" and ES module sources to CommonJS, as Inkdrop does', async () => {
     const { create } = await import('tar');
     const data = temp();

@@ -51,6 +51,11 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       disableBackup: async () => success(backupStatus),
       runBackup: async () => success(backupStatus),
       restoreBackup: async () => success(null),
+      backupCopies: async () => success([]),
+      restoreBackupCopy: async () => success(null),
+      verifyBackup: async () => success({ notes: 0, images: 0, copies: 0 }),
+      revealBackup: async () => success(null),
+      shareNote: async () => success(null),
       exportNote: async () => success(null),
       exportLibrary: async () => success(null),
       importNotes: async () => success(null),
@@ -114,7 +119,7 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
       status: async () => failure('unavailable'),
       regenerate: async () => failure('unavailable'),
       onChange: () => () => {},
-      claudeDesktop: async () => ({
+      mcpClient: async () => ({
         ok: false,
         error: { code: 'unavailable' },
       }),

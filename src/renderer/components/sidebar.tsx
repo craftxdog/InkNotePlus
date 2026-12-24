@@ -15,7 +15,8 @@ import { useId, useState, type MouseEventHandler, type ReactNode } from 'react';
 import { useWorkspace } from '../state/workspace-context';
 import type { Navigation } from '../state/workspace-types';
 import { IconButton } from './icon-button';
-import { tagColor, tagColorStyle } from './tag-badge';
+import { SidebarTags } from './sidebar-tags';
+import { SyncFooter } from './sync-footer';
 import {
   NotebookTree,
   NotebookBreadcrumbs,
@@ -260,47 +261,20 @@ export function Sidebar({
               placeholder="Buscar etiquetas"
             />
           )}
-          {library.tags.length === 0 ? (
-            <p className="sidebar-empty-state">Sin etiquetas</p>
-          ) : (
-            library.tags
-              .filter((tag) =>
-                tag.name
-                  .toLocaleLowerCase()
-                  .includes((tagSearch ?? '').toLocaleLowerCase()),
-              )
-              .map((tag) => {
-                const color = tag.color ?? tagColor(tag.name);
-                return (
-                  <button
-                    key={tag.name}
-                    type="button"
-                    className="navigation-item"
-                    data-active={isActive({ type: 'tag', name: tag.name })}
-                    onClick={() => select({ type: 'tag', name: tag.name })}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      event.currentTarget.focus();
-                      setMenu({
-                        kind: 'tag',
-                        name: tag.name,
-                        x: event.clientX,
-                        y: event.clientY,
-                      });
-                    }}
-                  >
-                    <span
-                      className={`tag-dot tag-color-${color}`}
-                      style={tagColorStyle(color)}
-                    />
-                    <span className="navigation-label">{tag.name}</span>
-                    {counts && (
-                      <span className="navigation-count">{tag.count}</span>
-                    )}
-                  </button>
-                );
-              })
-          )}
+          <SidebarTags
+            query={tagSearch}
+            onSelect={(name) => select({ type: 'tag', name })}
+            onMenu={(event, name) => {
+              event.preventDefault();
+              event.currentTarget.focus();
+              setMenu({
+                kind: 'tag',
+                name,
+                x: event.clientX,
+                y: event.clientY,
+              });
+            }}
+          />
         </SidebarSection>
         <SidebarItem
           label="Papelera"
@@ -315,10 +289,7 @@ export function Sidebar({
           }}
         />
       </div>
-      <footer className="sidebar-footer">
-        <span className="local-status-dot" />
-        Almacenamiento local
-      </footer>
+      <SyncFooter />
       <UiSlot name="sidebar" />
       {menu && (
         <ContextMenu

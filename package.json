@@ -1,7 +1,7 @@
 {
   "name": "inknote",
   "productName": "InkNote",
-  "version": "1.10.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Local-first Markdown notes for desktop.",
   "keywords": [],
@@ -33,6 +33,7 @@
     "test:desktop:audit": "node scripts/smoke-system-audit.mjs",
     "test:desktop:package": "node scripts/smoke-electron.mjs --packaged",
     "test:desktop:alignment": "node scripts/smoke-scroll-alignment.mjs",
+    "test:desktop:daily": "node scripts/smoke-daily-use.mjs",
     "test:desktop:plugins": "node scripts/smoke-plugins.mjs",
     "build:math-styles": "node scripts/build-math-styles.mjs && oxfmt --write src/renderer/vendor/inkdrop-math/styles/katex.css",
     "verify": "pnpm run lint && pnpm run typecheck && pnpm run test",
@@ -63,7 +64,7 @@
     "oxlint": "^1.90.0",
     "puppeteer-core": "25.16.0",
     "typescript": "^6.0.3",
-    "vite": "^8.3.5",
+    "vite": "^8.3.7",
     "vitest": "^5.0.5"
   },
   "dependencies": {

@@ -1,11 +1,17 @@
+import { countTasks } from '../../shared/task-progress';
+import { NoteListEmpty } from './note-list-empty';
+import { relativeDate } from './relative-date';
+import { toDoc } from '../plugins/plugin-broker';
 import { inboxLabel } from '../../shared/library';
 import { copyText } from '../editor/clipboard';
 import {
   memo,
+  useMemo,
   useEffect,
   useState,
   type DragEventHandler,
   type MouseEventHandler,
+  type ComponentType,
 } from 'react';
 import {
   PanelLeft,
@@ -27,7 +33,11 @@ import {
 import { HighlightedText } from './highlighted-text';
 import { ContextMenu } from './context-menu';
 import { builtinTemplates } from '../templates/builtin-templates';
-import { UiSlot } from '../extensions/ui-slots';
+import {
+  ExtensionBoundary,
+  UiSlot,
+  usePluginComponent,
+} from '../extensions/ui-slots';
 import type { AppErrorCode, NoteProjection, NoteSort } from '../../shared/ipc';
 import { useWorkspace } from '../state/workspace-context';
 import { IconButton } from './icon-button';
@@ -90,6 +100,9 @@ export function NoteList({
   onToggleSidebar: () => void;
   onOpenNote: () => void;
 }) {
+  const pluginView = usePluginComponent('CustomNoteListItemView') as
+    | ComponentType<PluginNoteItem>
+    | undefined;
   const notes = useWorkspace((state) => state.noteList.notes);
   const status = useWorkspace((state) => state.noteList.status);
   const error = useWorkspace((state) => state.noteList.errorCode);
@@ -258,6 +271,7 @@ export function NoteList({
       >
         {notes.map((note) => (
           <NoteListItem
+            view={pluginView}
             key={note.id}
             note={note}
             active={note.id === activeId}
@@ -313,7 +327,9 @@ export function NoteList({
           />
         ))}
         {notes.length === 0 && status !== 'loading' && (
-          <li className="empty-list-state">No hay notas en esta vista.</li>
+          <li className="empty-list-state">
+            <NoteListEmpty onOpenNote={onOpenNote} />
+          </li>
         )}
         {hasMore && (
           <li className="load-more-notes">
@@ -475,14 +491,11 @@ function NoteSearch() {
   );
 }
 
-const relativeTime = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
-function relativeDate(value: string) {
-  const days = Math.round((Date.parse(value) - Date.now()) / 86_400_000);
-  if (days === 0) {
-    const hours = Math.round((Date.parse(value) - Date.now()) / 3_600_000);
-    return hours === 0 ? 'Ahora' : relativeTime.format(hours, 'hour');
-  }
-  return relativeTime.format(days, 'day');
+interface PluginNoteItem {
+  note: Record<string, unknown>;
+  active: boolean;
+  focused: boolean;
+  listSortKey: 'createdAt' | 'updatedAt';
 }
 
 const NoteListItem = memo(function NoteListItem({
@@ -492,6 +505,7 @@ const NoteListItem = memo(function NoteListItem({
   onSelect,
   terms,
   showCreated,
+  view: PluginView,
   draggable,
   onDragStart,
   onContextMenu,
@@ -502,6 +516,8 @@ const NoteListItem = memo(function NoteListItem({
   onSelect: MouseEventHandler<HTMLButtonElement>;
   terms: string[];
   showCreated: boolean;
+  /** A plugin's own look for the row, such as simple-note-list. */
+  view?: ComponentType<PluginNoteItem>;
   draggable: boolean;
   onDragStart: DragEventHandler<HTMLButtonElement>;
   onContextMenu: React.MouseEventHandler<HTMLButtonElement>;
@@ -509,8 +525,7 @@ const NoteListItem = memo(function NoteListItem({
   const noteStatus = note.metadata?.status ?? 'none';
   const StatusIcon = statusIcons[noteStatus];
   const excerpt = note.body.replaceAll(/\s+/g, ' ').trim();
-  const tasks = [...note.body.matchAll(/^\s*[-*+] \[([ xX])\]/gm)];
-  const completed = tasks.filter((task) => task[1] !== ' ').length;
+  const tasks = useMemo(() => countTasks(note.body), [note.body]);
   const date = showCreated ? note.createdAt : note.updatedAt;
   return (
     <li>
@@ -526,46 +541,67 @@ const NoteListItem = memo(function NoteListItem({
         onClick={onSelect}
         onContextMenu={onContextMenu}
       >
-        <strong className="note-row-title">
-          {note.isPinned && (
-            <Pin size={14} className="pin-icon" aria-label="Fijada" />
-          )}
-          {noteStatus !== 'none' && (
-            <StatusIcon
-              size={14}
-              className={`status-${noteStatus}`}
-              aria-hidden="true"
+        {PluginView ? (
+          <ExtensionBoundary>
+            <PluginView
+              note={{
+                ...toDoc(note),
+                numOfTasks: tasks.total,
+                numOfCheckedTasks: tasks.completed,
+              }}
+              active={active || selected}
+              focused={active}
+              listSortKey={showCreated ? 'createdAt' : 'updatedAt'}
             />
-          )}
-          <HighlightedText
-            text={note.title || 'Nota sin título'}
-            terms={terms}
-          />
-        </strong>
-        <span className="note-row-metadata">
-          <time dateTime={date} title={new Date(date).toLocaleString()}>
-            {relativeDate(date)}
-          </time>
-          {tasks.length > 0 && (
-            <span className="task-summary">
-              <ClipboardCheck size={12} />
-              <progress
-                max={tasks.length}
-                value={completed}
-                aria-label="Progreso de tareas"
+          </ExtensionBoundary>
+        ) : (
+          <>
+            <strong className="note-row-title">
+              {note.isPinned && (
+                <Pin size={14} className="pin-icon" aria-label="Fijada" />
+              )}
+              {noteStatus !== 'none' && (
+                <StatusIcon
+                  size={14}
+                  className={`status-${noteStatus}`}
+                  aria-hidden="true"
+                />
+              )}
+              <HighlightedText
+                text={note.title || 'Nota sin título'}
+                terms={terms}
               />
-              {completed} de {tasks.length}
+            </strong>
+            <span className="note-row-metadata">
+              <time dateTime={date} title={new Date(date).toLocaleString()}>
+                {relativeDate(date)}
+              </time>
+              {tasks.total > 0 && (
+                <span className="task-summary">
+                  <ClipboardCheck size={12} />
+                  <progress
+                    max={tasks.total}
+                    value={tasks.completed}
+                    aria-label="Progreso de tareas"
+                  />
+                  {tasks.completed} de {tasks.total}
+                </span>
+              )}
+              {note.metadata?.tags.map((tag) => (
+                <span
+                  key={tag}
+                  data-filter-tag={tag}
+                  title={`Filtrar por ${tag}`}
+                >
+                  <TagBadge name={tag} />
+                </span>
+              ))}
             </span>
-          )}
-          {note.metadata?.tags.map((tag) => (
-            <span key={tag} data-filter-tag={tag} title={`Filtrar por ${tag}`}>
-              <TagBadge name={tag} />
+            <span className="note-list-item-excerpt">
+              <HighlightedText text={excerpt.slice(0, 160)} terms={terms} />
             </span>
-          ))}
-        </span>
-        <span className="note-list-item-excerpt">
-          <HighlightedText text={excerpt.slice(0, 160)} terms={terms} />
-        </span>
+          </>
+        )}
       </button>
     </li>
   );

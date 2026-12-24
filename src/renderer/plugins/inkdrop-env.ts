@@ -12,6 +12,8 @@ import {
   type UiLayout,
 } from '../extensions/ui-registry';
 import { inkdropComponents } from './inkdrop-components';
+import { linkFormatsConfig } from '../editor/link-paste-menu';
+import { noteListComponents } from './note-list-components';
 import { createPluginBroker, toDoc } from './plugin-broker';
 
 type Handler = (event: CommandEvent) => unknown;
@@ -102,7 +104,10 @@ export function createInkdropHost(options: {
 }) {
   const { store, editors, renderer } = options;
   const ui = options.ui ?? new UiRegistry();
-  for (const [name, component] of Object.entries(inkdropComponents))
+  for (const [name, component] of Object.entries({
+    ...inkdropComponents,
+    ...noteListComponents,
+  }))
     if (!ui.getComponentClass(name))
       ui.registerClass('core.inkdrop', name, component as never);
   const ownerOf = (plugin: string) => `plugin:${plugin}`;
@@ -380,6 +385,51 @@ export function createInkdropHost(options: {
     });
   };
 
+  // Inkdrop orders a layout's own parts and the plugins' together. In InkNote
+  // the editor and the preview are not layout components, so what a plugin
+  // puts next to them becomes a side panel.
+  function insertComponent(
+    plugin: string,
+    layout: string,
+    name: string,
+    reference: string,
+    side: 'before' | 'after',
+  ) {
+    const target = layout === 'mde' ? 'mde-side' : layout;
+    if (!uiLayouts.includes(target as UiLayout))
+      throw new Error(`InkNote no tiene el layout «${layout}».`);
+    return ui.addComponentToLayout(
+      ownerOf(activating ?? plugin),
+      target as UiLayout,
+      name,
+      { name: reference, side },
+    );
+  }
+
+  const themes = {
+    getActiveThemes: () => [
+      {
+        name: document.documentElement.dataset.theme ?? '',
+        metadata: {
+          themeAppearance: document.documentElement.style.colorScheme,
+        },
+      },
+    ],
+    onDidChangeActiveThemes(callback: () => void) {
+      const observer = new MutationObserver(callback);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+      const cleanup = () => observer.disconnect();
+      cleanups.add(cleanup);
+      return new Disposable(() => {
+        cleanup();
+        cleanups.delete(cleanup);
+      });
+    },
+  };
+
   function envFor(plugin: string) {
     const broker = createPluginBroker({ store, api: options.api, plugin });
     const db = {
@@ -420,6 +470,8 @@ export function createInkdropHost(options: {
         });
     return {
       isInkNote: true,
+      language: 'es',
+      themes,
       commands: {
         add: (
           target: Target,
@@ -485,12 +537,21 @@ export function createInkdropHost(options: {
             name,
           );
         },
+        insertComponentToLayoutBefore: (
+          layout: string,
+          reference: string,
+          name: string,
+        ) => insertComponent(plugin, layout, name, reference, 'before'),
+        insertComponentToLayoutAfter: (
+          layout: string,
+          reference: string,
+          name: string,
+        ) => insertComponent(plugin, layout, name, reference, 'after'),
         removeComponentFromLayout(layout: string, name: string) {
-          ui.removeComponentFromLayout(
-            ownerOf(activating ?? plugin),
-            layout as UiLayout,
-            name,
-          );
+          const owner = ownerOf(activating ?? plugin);
+          ui.removeComponentFromLayout(owner, layout as UiLayout, name);
+          if (layout === 'mde')
+            ui.removeComponentFromLayout(owner, 'mde-side', name);
         },
       },
       localDB: localDb,
@@ -536,6 +597,7 @@ export function createInkdropHost(options: {
     module: () => ({
       ...global,
       actions: editorActions,
+      editor: { linkFormatsConfig },
       useModal,
       useLocalConfigValue,
     }),

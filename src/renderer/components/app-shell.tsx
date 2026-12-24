@@ -1,3 +1,4 @@
+import { useInterfacePreferences } from './use-interface-preferences';
 import {
   useEffect,
   useRef,
@@ -94,6 +95,7 @@ export function AppShell() {
   const toggleSidebar = () => {
     toggleWorkspaceSidebar(width);
   };
+  useInterfacePreferences(preferences);
   return (
     <div
       ref={root}
@@ -111,6 +113,7 @@ export function AppShell() {
           '--note-list-width': `${noteListWidth}px`,
           '--editor-font-family': preferences.editorFontFamily || undefined,
           '--editor-font-size': `${preferences.editorFontSize}px`,
+          '--inknote-editor-readable-width': `${preferences.readableWidth}px`,
           '--editor-line-height': preferences.editorLineHeight,
           '--preview-font-family': preferences.previewFontFamily || undefined,
           '--preview-font-size': `${preferences.previewFontSize}px`,

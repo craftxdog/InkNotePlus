@@ -12,13 +12,17 @@ const info = (name: string, extra: object = {}) => ({
 
 describe('plugin catalog', () => {
   it('lists plugins only, with their npm dependencies', async () => {
-    const download = vi.fn(async () =>
+    const download = vi.fn(async (url: string) =>
       new TextEncoder().encode(
-        JSON.stringify([
-          info('vim'),
-          info('math', { dependencies: { katex: '^0.16.0' } }),
-          info('nord', { theme: true }),
-        ]),
+        JSON.stringify(
+          !url.endsWith('page=0')
+            ? []
+            : [
+                info('vim'),
+                info('math', { dependencies: { katex: '^0.16.0' } }),
+                info('nord', { theme: true }),
+              ],
+        ),
       ),
     );
     const registry = new PluginRegistry(download);
@@ -42,11 +46,51 @@ describe('plugin catalog', () => {
       'https://api.inkdrop.app/v2/packages/?sort=majority&page=0',
       4_000_000,
     );
-    await registry.browse({ query: 'vim mode' });
-    expect(download).toHaveBeenLastCalledWith(
-      'https://api.inkdrop.app/v2/packages/search?q=vim%20mode',
-      4_000_000,
-    );
+    const requests = download.mock.calls.length;
+    const names = async (query: string) =>
+      (await registry.browse({ query })).map((row) => row.name);
+    expect(await names('VIM')).toEqual(['vim']);
+    expect(await names('nord')).toEqual([]);
+    expect(download).toHaveBeenCalledTimes(requests);
+  });
+
+  it('reads every page, even those with no plugin InkNote can run', async () => {
+    const pages: Record<string, object[]> = {
+      0: [info('vim')],
+      1: [info('nord', { theme: true })],
+      7: [info('vim'), info('toc')],
+    };
+    const registry = new PluginRegistry(async (url) => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      return new TextEncoder().encode(
+        JSON.stringify(
+          pages[page] ?? (page < 8 ? [info('dark', { theme: true })] : []),
+        ),
+      );
+    });
+    expect((await registry.browse()).map((row) => row.name)).toEqual([
+      'vim',
+      'toc',
+    ]);
+  });
+
+  it('survives a page that fails twice', async () => {
+    let failures = 2;
+    const registry = new PluginRegistry(async (url) => {
+      if (url.endsWith('page=1') && failures-- > 0) throw new Error('timeout');
+      const plugins = url.endsWith('page=1') ? [info('vim')] : [];
+      return new TextEncoder().encode(JSON.stringify(plugins));
+    });
+    expect((await registry.browse()).map((row) => row.name)).toEqual(['vim']);
+  });
+
+  it('tries again after a failed download', async () => {
+    const download = vi.fn(async () => new TextEncoder().encode('[]'));
+    download.mockRejectedValue(new Error('unavailable'));
+    const registry = new PluginRegistry(download);
+    await expect(registry.browse()).rejects.toThrow('unavailable');
+    download.mockImplementation(async () => new TextEncoder().encode('[]'));
+    await expect(registry.browse()).resolves.toEqual([]);
   });
 
   it('downloads the latest release and returns its dependencies', async () => {

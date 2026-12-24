@@ -93,6 +93,9 @@ function watchFrames(marker) {
           : null,
       editorPresent: view.isConnected,
       saving: document.querySelector('.editor-save-state')?.textContent,
+      modeSwitchX: document
+        .querySelector('.editor-mode-switch')
+        ?.getBoundingClientRect().left,
       sourceY: a?.top,
       previewY: b?.top,
     });
@@ -385,6 +388,8 @@ export async function verifyPreviewStability({ page, profile }) {
             .filter((f) => f.delta !== null)
             .map((f) => Math.abs(f.delta)),
         ),
+        modeSwitchPositions: [...new Set(frames.map((f) => f.modeSwitchX))],
+        saveStates: [...new Set(frames.map((f) => f.saving))],
         transientMoves: frames.filter(
           (f, i) =>
             i &&
@@ -400,6 +405,15 @@ export async function verifyPreviewStability({ page, profile }) {
         report.editorReplaced,
         false,
         'Typing and autosave preserve the editor instance.',
+      );
+      assert(
+        report.saveStates.length > 1,
+        'Measure frames before and after autosave.',
+      );
+      assert.equal(
+        report.modeSwitchPositions.length,
+        1,
+        'Autosave must not move the mode selector.',
       );
       assert.equal(
         report.loading,

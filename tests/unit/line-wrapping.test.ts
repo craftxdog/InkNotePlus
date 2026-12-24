@@ -42,13 +42,15 @@ const table = '| One | Two |\n| --- | --- |\n| A | B |';
 const text = ({ from, to }: { from: number; to: number }) =>
   source.slice(from, to);
 
-it('never wraps table rows, like Inkdrop, so their pipes stay aligned', () => {
-  for (const mode of ['all', 'prose', 'cursor'] as const)
-    expect(unwrappedBlocks(stateAt(0), mode).map(text)).toContain(table);
+it('keeps table rows whole while editing them and wraps them elsewhere', () => {
+  const inTable = stateAt(source.indexOf('One'));
+  expect(unwrappedBlocks(inTable, 'cursor').map(text)).toEqual([table]);
+  expect(unwrappedBlocks(stateAt(0), 'cursor')).toEqual([]);
+  expect(unwrappedBlocks(inTable, 'all')).toEqual([]);
 });
 it('unwraps code only in prose mode, never ordinary paragraphs', () => {
   const state = stateAt(0);
-  expect(unwrappedBlocks(state, 'all').map(text)).toEqual([table]);
+  expect(unwrappedBlocks(state, 'all')).toEqual([]);
   expect(unwrappedBlocks(state, 'off')).toEqual([]);
   expect(
     unwrappedBlocks(state, 'prose').map(({ from, to }) =>
@@ -73,7 +75,11 @@ it('publishes the completed tree when the initial parse yields under CPU pressur
   }
 });
 it('unwraps code only at the cursor, including a fenced block with a code language', () => {
-  expect(unwrappedBlocks(stateAt(0), 'cursor').map(text)).toEqual([table]);
   const code = unwrappedBlocks(stateAt(source.indexOf('const')), 'cursor');
-  expect(code.map(text)).toEqual(['```js\nconst long = "value";\n```', table]);
+  expect(code.map(text)).toEqual(['```js\nconst long = "value";\n```']);
+});
+
+it('keeps every table whole when the user turns table wrapping off', () => {
+  const blocks = unwrappedBlocks(stateAt(0), 'all', 0, source.length, false);
+  expect(blocks.map(text)).toEqual([table]);
 });

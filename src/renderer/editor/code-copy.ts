@@ -7,49 +7,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import { copyText } from './clipboard';
-
-// Lucide "clipboard-list" and "check", drawn by hand because widgets live
-// outside React. Same 24px grid and stroke as the rest of the app's icons.
-const icons = {
-  copy: [
-    ['rect', { width: '8', height: '4', x: '8', y: '2', rx: '1', ry: '1' }],
-    [
-      'path',
-      {
-        d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2',
-      },
-    ],
-    ['path', { d: 'M12 11h4' }],
-    ['path', { d: 'M12 16h4' }],
-    ['path', { d: 'M8 11h.01' }],
-    ['path', { d: 'M8 16h.01' }],
-  ],
-  done: [['path', { d: 'M20 6 9 17l-5-5' }]],
-} as const;
-
-function icon(name: keyof typeof icons) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  for (const [key, value] of Object.entries({
-    width: '16',
-    height: '16',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.6',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  }))
-    svg.setAttribute(key, value);
-  for (const [tag, attributes] of icons[name]) {
-    const child = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attributes))
-      child.setAttribute(key, value);
-    svg.append(child);
-  }
-  return svg;
-}
+import { domIcon } from './dom-icon';
 
 class CopyCodeWidget extends WidgetType {
   constructor(readonly code: string) {
@@ -66,7 +24,7 @@ class CopyCodeWidget extends WidgetType {
       const label = copied ? 'Código copiado' : 'Copiar código';
       button.setAttribute('aria-label', label);
       button.title = label;
-      button.replaceChildren(icon(copied ? 'done' : 'copy'));
+      button.replaceChildren(domIcon(copied ? 'done' : 'copy'));
     };
     show(false);
     // Keep the cursor where it is: the button must not move the selection.

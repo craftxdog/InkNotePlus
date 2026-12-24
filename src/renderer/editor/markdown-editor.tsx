@@ -8,7 +8,6 @@ import {
   type ChangeDesc,
   type Extension,
 } from '@codemirror/state';
-import { search } from '@codemirror/search';
 import type { Preferences } from '../../shared/preferences';
 import {
   EditorView,
@@ -43,8 +42,13 @@ import { indentMarkdown, outdentMarkdown } from './list-indentation';
 import { tableCommands, tableEditing } from './table-editor';
 import { markdownCompletion } from './markdown-completion';
 import type { VimAction } from './vim-mode';
-import { selectionToolbar, tableToolbar } from './selection-toolbar';
+import {
+  imageToolbar,
+  selectionToolbar,
+  tableToolbar,
+} from './selection-toolbar';
 import { codeCopyButton } from './code-copy';
+import { searchPanel } from './search-panel';
 import type { CompletionSource } from '@codemirror/autocomplete';
 import { markdownTabKeys } from '../../shared/editor-keybindings';
 import { importableImageType } from '../../shared/images';
@@ -66,6 +70,7 @@ export function MarkdownEditor({
   onVimAction,
   onFloatingToolbar,
   onTableToolbar,
+  onImageToolbar,
   noteLinks,
   fetchLinkTitle,
   aiSuggest,
@@ -81,6 +86,7 @@ export function MarkdownEditor({
   onVimAction?: (action: VimAction, argument?: string) => void;
   onFloatingToolbar?: (element: HTMLElement | null) => void;
   onTableToolbar?: (element: HTMLElement | null) => void;
+  onImageToolbar?: (element: HTMLElement | null) => void;
   noteLinks?: CompletionSource;
   fetchLinkTitle?: (url: string) => Promise<string | null>;
   aiSuggest?: AiSuggestionOptions['suggest'];
@@ -96,6 +102,7 @@ export function MarkdownEditor({
     onVimAction,
     onFloatingToolbar,
     onTableToolbar,
+    onImageToolbar,
     noteLinks,
     fetchLinkTitle,
     linkTitleFetch: preferences.linkTitleFetch,
@@ -111,6 +118,7 @@ export function MarkdownEditor({
     onVimAction,
     onFloatingToolbar,
     onTableToolbar,
+    onImageToolbar,
     noteLinks,
     fetchLinkTitle,
     linkTitleFetch: preferences.linkTitleFetch,
@@ -132,6 +140,11 @@ export function MarkdownEditor({
       tableToolbar((element) => callbacks.current.onTableToolbar?.(element)),
     [],
   );
+  const images = useMemo(
+    () =>
+      imageToolbar((element) => callbacks.current.onImageToolbar?.(element)),
+    [],
+  );
   const initialSettings = useRef(preferences);
   useEffect(() => {
     if (!container.current) return;
@@ -145,7 +158,9 @@ export function MarkdownEditor({
           rectangularSelection(),
           crosshairCursor(),
           keyboard.of([]),
-          settings.of(editorSettings(initialSettings.current, floating)),
+          settings.of(
+            editorSettings(initialSettings.current, floating, images),
+          ),
           // Extensions that Inkdrop plugins add with editor:add-extension.
           editorRegistry.extension(),
           EditorView.theme({
@@ -193,6 +208,27 @@ export function MarkdownEditor({
                 backgroundColor: 'var(--editor-focused-selection-background)',
               },
             '.cm-foldGutter': { width: '12px' },
+            // The search card floats over the text instead of pushing it down.
+            ':root:not([data-find-bar="fixed"]) & .cm-panels-top:has(> .cm-search)':
+              {
+                position: 'absolute',
+                insetInline: '12px 18px',
+                top: '10px',
+                zIndex: 300,
+                border: 'none',
+                backgroundColor: 'transparent',
+                pointerEvents: 'none',
+              },
+            '.cm-panels-top': { borderBottom: 'none' },
+            '.cm-searchMatch': {
+              borderRadius: '3px',
+              backgroundColor:
+                'color-mix(in srgb, var(--primary-color) 28%, transparent)',
+            },
+            '.cm-searchMatch.cm-searchMatch-selected': {
+              backgroundColor:
+                'color-mix(in srgb, var(--primary-color) 55%, transparent)',
+            },
             '.cm-tooltip': {
               backgroundColor: 'var(--popup-background)',
               color: 'var(--text-color)',
@@ -245,8 +281,7 @@ export function MarkdownEditor({
               return true;
             },
           }),
-          search({ top: true }),
-          drawSelection(),
+          searchPanel,
           bracketMatching(),
           tableEditing,
           aiSuggestion({
@@ -327,7 +362,7 @@ export function MarkdownEditor({
       viewRef.current = null;
       view.destroy();
     };
-  }, [nonce, settings, keyboard, floating, tables]);
+  }, [nonce, settings, keyboard, floating, tables, images]);
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -352,16 +387,22 @@ export function MarkdownEditor({
   }, [keyboard, nonce, preferences.keyboardMode]);
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: settings.reconfigure(editorSettings(preferences, floating)),
+      effects: settings.reconfigure(
+        editorSettings(preferences, floating, images),
+      ),
     });
   }, [
     settings,
     floating,
+    images,
     preferences.lineNumbers,
     preferences.lineWrapping,
+    preferences.wrapTables,
     preferences.readableLineLength,
     preferences.keybindings,
     preferences.activeLine,
+    preferences.dimInactiveLines,
+    preferences.steadyCaret,
     preferences.spellcheck,
     preferences.showToolbar,
     preferences.toolbarPlacement,
@@ -382,7 +423,18 @@ export function MarkdownEditor({
   return <div className="markdown-editor" ref={container} />;
 }
 
-function editorSettings(preferences: Preferences, floating: Extension) {
+// Focus on the paragraph being written. The rest returns when the editor loses
+// focus, so the note stays readable.
+const dimInactiveLines = EditorView.theme({
+  '.cm-line': { transition: 'opacity 150ms ease' },
+  '&.cm-focused .cm-line:not(.cm-activeLine)': { opacity: '0.4' },
+});
+
+function editorSettings(
+  preferences: Preferences,
+  floating: Extension,
+  images: Extension,
+) {
   const keepsTab = (command: keyof typeof markdownTabKeys) =>
     (preferences.keybindings.find((entry) => entry.command === command)
       ?.keystroke ?? markdownTabKeys[command]) === markdownTabKeys[command];
@@ -399,21 +451,26 @@ function editorSettings(preferences: Preferences, floating: Extension) {
       ? [lineNumbers(), highlightActiveLineGutter()]
       : []),
     foldGutter(),
-    ...(preferences.activeLine ? [highlightActiveLine()] : []),
-    lineWrappingExtension(preferences.lineWrapping),
+    drawSelection({ cursorBlinkRate: preferences.steadyCaret ? 0 : 1200 }),
+    ...(preferences.activeLine || preferences.dimInactiveLines
+      ? [highlightActiveLine()]
+      : []),
+    ...(preferences.dimInactiveLines ? [dimInactiveLines] : []),
+    lineWrappingExtension(preferences.lineWrapping, preferences.wrapTables),
     ...(preferences.readableLineLength
       ? [
           EditorView.theme({
             '.cm-content': {
               maxInlineSize: 'var(--inknote-editor-readable-width, 1024px)',
-              marginInline: 'auto',
             },
           }),
         ]
       : []),
-    ...(preferences.showToolbar && preferences.toolbarPlacement === 'floating'
+    // Hiding the bar only hides the fixed one: its actions float instead.
+    ...(!preferences.showToolbar || preferences.toolbarPlacement === 'floating'
       ? [floating]
       : []),
+    ...(preferences.showToolbar ? [] : [images]),
     EditorView.contentAttributes.of({
       'aria-label': 'Contenido Markdown de la nota',
       spellcheck: String(preferences.spellcheck),

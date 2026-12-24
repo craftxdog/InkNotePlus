@@ -68,6 +68,8 @@ export function createLocalApiServer(options: {
   version: string;
   // Browser extensions the user allowed by their exact origin.
   allowedOrigins?: () => readonly string[];
+  // Lets apps read notes but not create or change them.
+  readOnly?: () => boolean;
   clip?: (page: ClipPage) => Promise<{ title: string; body: string }>;
 }) {
   const expected = digest(`${options.username}:${options.password}`);
@@ -125,6 +127,9 @@ export function createLocalApiServer(options: {
         return reply(400, { error: 'JSON no válido.' });
       }
     }
+    const readOnly = options.readOnly?.() ?? false;
+    if (readOnly && method !== 'GET' && url.pathname !== '/mcp')
+      return reply(403, { error: 'InkNote está en modo de solo lectura.' });
     if (url.pathname === '/')
       return method === 'GET'
         ? reply(200, { name: 'InkNote', version: options.version })
@@ -167,6 +172,7 @@ export function createLocalApiServer(options: {
         body,
         options.backend,
         options.version,
+        { readOnly },
       );
       return answer ? reply(200, answer) : reply(202);
     }

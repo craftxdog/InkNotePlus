@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## Sin publicar
+
+### Corregido
+
+- Si el llavero falla al abrir InkNote, Preferencias ofrece **Reiniciar InkNote**. Antes
+  se reintentaba al despertar el equipo, pero Electron recuerda el fallo hasta que se
+  cierra la app y el servidor local no llegaba a arrancar.
+
 ## 2.0.0 — 2026-12-22
 
 ### Añadido

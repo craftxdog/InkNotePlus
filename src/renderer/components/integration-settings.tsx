@@ -34,7 +34,7 @@ const statusText = (status: LocalApiStatus) =>
   status.error === 'port_in_use'
     ? `El puerto ${status.port} ya está en uso. Elige otro.`
     : status.error === 'keychain'
-      ? 'No se pudo usar el llavero del sistema para la contraseña. Permite el acceso si lo pide y reinicia InkNote.'
+      ? 'No se pudo usar el llavero del sistema para la contraseña. Reinicia InkNote y permite el acceso si el sistema lo pide.'
       : status.error
         ? 'No se pudo iniciar el servidor local.'
         : status.running
@@ -46,6 +46,7 @@ export function IntegrationSettings() {
   const update = useWorkspace((state) => state.updatePreferences);
   const getStatus = useWorkspace((state) => state.getLocalApiStatus);
   const regenerate = useWorkspace((state) => state.regenerateLocalApiPassword);
+  const restart = useWorkspace((state) => state.restartForKeychain);
   const subscribe = useWorkspace((state) => state.onLocalApiChanged);
   const [status, setStatus] = useState<LocalApiStatus | null>(null);
   const [visible, setVisible] = useState(false);
@@ -151,6 +152,17 @@ export function IntegrationSettings() {
         >
           {statusText(status)}
         </p>
+      )}
+      {status?.error === 'keychain' && (
+        <div className="settings-inline-actions">
+          <button
+            className="button"
+            type="button"
+            onClick={() => void restart()}
+          >
+            Reiniciar InkNote
+          </button>
+        </div>
       )}
       {status?.enabled && status.password && (
         <>

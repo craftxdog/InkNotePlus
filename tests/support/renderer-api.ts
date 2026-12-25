@@ -118,6 +118,7 @@ export function createApi(overrides: Partial<InkNoteApi['notes']> = {}) {
     localApi: {
       status: async () => failure('unavailable'),
       regenerate: async () => failure('unavailable'),
+      restart: async () => success(true),
       onChange: () => () => {},
       mcpClient: async () => ({
         ok: false,

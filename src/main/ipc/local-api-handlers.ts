@@ -14,6 +14,7 @@ export function registerLocalApiHandlers(options: {
   getMainWebContents: () => WebContents | null;
   status: () => LocalApiStatus;
   regenerate: () => Promise<void>;
+  restart: () => void;
   mcpClient: (action: McpClientInput) => Promise<{
     connected: boolean;
     path: string;
@@ -30,6 +31,12 @@ export function registerLocalApiHandlers(options: {
       return failure('unavailable');
     await options.regenerate();
     return success(options.status());
+  });
+  options.ipc.handle(LOCAL_API_CHANNELS.restart, (event) => {
+    if (!isTrustedIpcEvent(event, options.getMainWebContents()))
+      return failure('unavailable');
+    options.restart();
+    return success(true);
   });
   options.ipc.handle(
     LOCAL_API_CHANNELS.mcpClient,
@@ -59,6 +66,7 @@ export function registerLocalApiHandlers(options: {
     dispose() {
       options.ipc.removeHandler(LOCAL_API_CHANNELS.status);
       options.ipc.removeHandler(LOCAL_API_CHANNELS.regenerate);
+      options.ipc.removeHandler(LOCAL_API_CHANNELS.restart);
       options.ipc.removeHandler(LOCAL_API_CHANNELS.mcpClient);
     },
   };

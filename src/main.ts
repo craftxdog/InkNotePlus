@@ -11,7 +11,6 @@ import {
   Tray,
   globalShortcut,
   safeStorage,
-  powerMonitor,
 } from 'electron';
 import { registerExternalLinkHandler } from './main/ipc/external-link-handler';
 import { fetchPageTitle } from './main/link-title';
@@ -967,6 +966,12 @@ function initializeCoreModules(): Configuration {
           getMainWebContents: () => mainWindow?.webContents ?? null,
           status: () => localApi!.status(),
           regenerate: () => localApi!.regenerate(),
+          // Electron reads the keychain once and remembers a failure until the
+          // process ends, so only a new process can ask for access again.
+          restart: () => {
+            app.relaunch();
+            app.quit();
+          },
           mcpClient: async ({ client, action }) => {
             const file = mcpClientConfigPath(client, process.platform, {
               home: app.getPath('home'),
@@ -987,11 +992,6 @@ function initializeCoreModules(): Configuration {
           },
         });
         applyLocalApi(activeConfig);
-        // The keychain can fail while the computer sleeps or is locked. This
-        // starts a server that could not start and leaves a running one alone.
-        const retryLocalApi = () => applyLocalApi(activeConfig);
-        powerMonitor.on('resume', retryLocalApi);
-        powerMonitor.on('unlock-screen', retryLocalApi);
         applySyncProxy(activeConfig);
         const syncStore = new SqliteSyncStore(
           localDatabase,

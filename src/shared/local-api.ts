@@ -4,6 +4,7 @@ import { appErrorSchema } from './ipc';
 export const LOCAL_API_CHANNELS = {
   status: 'local-api:status',
   regenerate: 'local-api:regenerate',
+  restart: 'local-api:restart',
   changed: 'local-api:changed',
   mcpClient: 'local-api:mcp-client',
 } as const;

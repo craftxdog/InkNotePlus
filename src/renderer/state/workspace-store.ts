@@ -379,6 +379,7 @@ export function createWorkspaceStore(
       getGithubAccount: () => api.github.account(),
       getLocalApiStatus: () => api.localApi.status(),
       regenerateLocalApiPassword: () => api.localApi.regenerate(),
+      restartForKeychain: () => api.localApi.restart(),
       onLocalApiChanged: (listener) => api.localApi.onChange(listener),
       mcpClient: (action) => api.localApi.mcpClient(action),
       keymap: emptyKeymap,

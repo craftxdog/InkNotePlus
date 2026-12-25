@@ -1,3 +1,13 @@
+// The saved password exists, but the system keychain cannot decrypt it now.
+export class KeychainUnavailableError extends Error {
+  constructor() {
+    super(
+      'InkNote no pudo leer su contraseña del llavero del sistema. Desbloquea el equipo, permite el acceso al llavero si lo pide y reinicia InkNote.',
+    );
+    this.name = 'KeychainUnavailableError';
+  }
+}
+
 export function createApiCredentials(options: {
   read: () => string | null;
   write: (value: string | null) => void;
@@ -11,10 +21,13 @@ export function createApiCredentials(options: {
   let session: string | null = null;
 
   function store(password: string) {
-    session = password;
-    // Without a system keychain the password lasts only for this session.
     if (options.encryption.isAvailable())
       options.write(options.encryption.encrypt(password));
+    // Clients keep using the saved password, so a temporary one would lock
+    // them out. macOS can refuse the keychain while the computer sleeps.
+    else if (options.read()) throw new KeychainUnavailableError();
+    // Without a system keychain the password lasts only for this session.
+    session = password;
     return password;
   }
 
@@ -22,7 +35,9 @@ export function createApiCredentials(options: {
     password() {
       if (session) return session;
       const stored = options.read();
-      if (stored && options.encryption.isAvailable()) {
+      if (stored) {
+        if (!options.encryption.isAvailable())
+          throw new KeychainUnavailableError();
         try {
           session = options.encryption.decrypt(stored);
           return session;

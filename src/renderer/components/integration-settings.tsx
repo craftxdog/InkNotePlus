@@ -33,11 +33,13 @@ export const mcpConfiguration = (status: LocalApiStatus) =>
 const statusText = (status: LocalApiStatus) =>
   status.error === 'port_in_use'
     ? `El puerto ${status.port} ya está en uso. Elige otro.`
-    : status.error
-      ? 'No se pudo iniciar el servidor local.'
-      : status.running
-        ? `Activo en http://127.0.0.1:${status.port}`
-        : 'Desactivado';
+    : status.error === 'keychain'
+      ? 'No se pudo usar el llavero del sistema para la contraseña. Permite el acceso si lo pide y reinicia InkNote.'
+      : status.error
+        ? 'No se pudo iniciar el servidor local.'
+        : status.running
+          ? `Activo en http://127.0.0.1:${status.port}`
+          : 'Desactivado';
 
 export function IntegrationSettings() {
   const preferences = useWorkspace((state) => state.preferences);

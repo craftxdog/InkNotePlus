@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
+import type { SecretEncryption } from '../secret-store';
+import { KeychainUnavailableError } from './credentials';
 
 // MCP clients such as Claude Desktop launch local servers as a command and
 // talk JSON-RPC over stdin/stdout, one message per line. `InkNote --mcp-stdio`
@@ -58,6 +60,26 @@ export interface BridgeCredentials {
   port: number;
   username: string;
   password: string;
+}
+
+// Returns null only when the server is off, so the client is not told to turn
+// on a server that is already on when the keychain is what failed.
+export function readBridgeCredentials(options: {
+  enabled: boolean;
+  port: number;
+  username: string;
+  stored: string | null;
+  encryption: SecretEncryption;
+}): BridgeCredentials | null {
+  if (!options.enabled) return null;
+  const { port, username, stored, encryption } = options;
+  if (!stored || !encryption.isAvailable())
+    throw new KeychainUnavailableError();
+  try {
+    return { port, username, password: encryption.decrypt(stored) };
+  } catch {
+    throw new KeychainUnavailableError();
+  }
 }
 
 export function createHttpSender({

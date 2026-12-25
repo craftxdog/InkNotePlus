@@ -194,6 +194,33 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForSelector('.cm-search', { hidden: true });
 
+  const menuOverflow = (menu) =>
+    page.$eval(menu, (element) => {
+      const box = element.getBoundingClientRect();
+      return [...element.querySelectorAll('button')].filter((button) => {
+        const { left, right } = button.getBoundingClientRect();
+        return left < box.left || right > box.right;
+      }).length;
+    });
+  for (const menu of ['.editor-share', '.editor-more', '.sort-menu']) {
+    await page.click(`${menu} > summary`);
+    await page.waitForSelector(`${menu}[open] .popover button`);
+    assert.equal(
+      await menuOverflow(`${menu} .popover`),
+      0,
+      `The buttons of ${menu} stay inside the menu.`,
+    );
+    await page.screenshot({ path: path.join(profile, `menu${menu}.png`) });
+    await page.click(`${menu} > summary`);
+  }
+  await page.click('.note-list-item[data-active="true"]', {
+    button: 'right',
+  });
+  await page.waitForSelector('.context-menu button');
+  assert.equal(await menuOverflow('.context-menu'), 0, 'Context menu fits.');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.context-menu', { hidden: true });
+
   await page.click('.sidebar-all-tags');
   await page.waitForSelector('.tag-browser[open]');
   assert.equal(
@@ -223,7 +250,7 @@ try {
     `The line keeps its place: ${JSON.stringify({ left, back })}`,
   );
   assert.deepEqual(session.errors, []);
-  console.log(`Daily use passed: reopened at «${back.text}».`);
+  console.log(`Daily use passed: reopened at «${back.text}». ${profile}`);
 } finally {
   await session.quit();
 }

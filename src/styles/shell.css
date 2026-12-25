@@ -892,6 +892,8 @@
     padding: 5px;
   }
   .popover button {
+    /* The padding counts inside the width, or the highlight leaves the menu. */
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: var(--8px);

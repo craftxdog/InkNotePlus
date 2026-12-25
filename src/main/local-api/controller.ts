@@ -1,4 +1,5 @@
 import type { LocalApiStatus } from '../../shared/local-api';
+import { KeychainUnavailableError } from './credentials';
 
 interface ApiServer {
   listen(port: number): Promise<number>;
@@ -11,6 +12,9 @@ interface Settings {
 
 export const localApiUsername = 'inknote';
 
+const credentialsError = (cause: unknown) =>
+  cause instanceof KeychainUnavailableError ? 'keychain' : 'failed';
+
 export function createLocalApiController(options: {
   createServer: (password: string) => ApiServer;
   credentials: {
@@ -22,6 +26,7 @@ export function createLocalApiController(options: {
 }) {
   let server: ApiServer | null = null;
   let settings: Settings = { enabled: false, port: 0 };
+  let password: string | null = null;
   let error: LocalApiStatus['error'] = null;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -30,10 +35,12 @@ export function createLocalApiController(options: {
     running: server !== null,
     port: settings.port,
     username: localApiUsername,
-    // Reading the password can open the system keychain, so it waits for opt-in.
-    password: settings.enabled ? options.credentials.password() : null,
+    password: settings.enabled ? password : null,
     // Checking the keychain can block startup, so it waits until the server is on.
-    persisted: settings.enabled ? options.credentials.persisted() : true,
+    persisted:
+      settings.enabled && password !== null
+        ? options.credentials.persisted()
+        : true,
     error,
   });
 
@@ -44,8 +51,16 @@ export function createLocalApiController(options: {
   }
   async function start() {
     error = null;
+    password = null;
+    // Reading the password can open the system keychain, so it waits for opt-in.
     if (!settings.enabled) return;
-    const next = options.createServer(options.credentials.password());
+    try {
+      password = options.credentials.password();
+    } catch (cause) {
+      error = credentialsError(cause);
+      return;
+    }
+    const next = options.createServer(password);
     try {
       await next.listen(settings.port);
       server = next;
@@ -69,14 +84,24 @@ export function createLocalApiController(options: {
       enqueue(async () => {
         const same =
           next.enabled === settings.enabled && next.port === settings.port;
-        if (same && (server || !next.enabled)) return;
+        if (same && (server || !next.enabled)) {
+          // A failed password change does not affect the running server.
+          error = null;
+          return;
+        }
         settings = next;
         await stop();
         await start();
       }),
     regenerate: () =>
       enqueue(async () => {
-        options.credentials.regenerate();
+        try {
+          options.credentials.regenerate();
+        } catch (cause) {
+          // The server keeps running with the current password.
+          error = credentialsError(cause);
+          return;
+        }
         await stop();
         await start();
       }),

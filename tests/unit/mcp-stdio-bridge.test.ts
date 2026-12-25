@@ -2,6 +2,7 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createHttpSender,
+  readBridgeCredentials,
   runStdioBridge,
 } from '../../src/main/local-api/stdio-bridge';
 
@@ -57,6 +58,59 @@ describe('MCP stdio bridge', () => {
         },
       },
     ]);
+  });
+});
+
+describe('bridge credentials', () => {
+  const options = {
+    enabled: true,
+    port: 19840,
+    username: 'inknote',
+    stored: 'cifrada',
+    encryption: {
+      isAvailable: () => true,
+      encrypt: (text: string) => text,
+      decrypt: () => 'pw',
+    },
+  };
+
+  it('reads the saved password', () => {
+    expect(readBridgeCredentials(options)).toEqual({
+      port: 19840,
+      username: 'inknote',
+      password: 'pw',
+    });
+  });
+
+  it('returns nothing when the server is off, without using the keychain', () => {
+    const isAvailable = vi.fn(() => false);
+    expect(
+      readBridgeCredentials({
+        ...options,
+        enabled: false,
+        encryption: { ...options.encryption, isAvailable },
+      }),
+    ).toBeNull();
+    expect(isAvailable).not.toHaveBeenCalled();
+  });
+
+  it('blames the keychain, not a disabled server, when it cannot read the password', async () => {
+    const failing = [
+      { ...options.encryption, isAvailable: () => false },
+      {
+        ...options.encryption,
+        decrypt: () => {
+          throw new Error('corrupt');
+        },
+      },
+    ];
+    for (const encryption of failing)
+      await expect(
+        createHttpSender({
+          credentials: () => readBridgeCredentials({ ...options, encryption }),
+          fetch: vi.fn(),
+        })('{}'),
+      ).rejects.toThrow('llavero');
   });
 });
 

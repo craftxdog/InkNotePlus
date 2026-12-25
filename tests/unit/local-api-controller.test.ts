@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLocalApiController } from '../../src/main/local-api/controller';
+import { KeychainUnavailableError } from '../../src/main/local-api/credentials';
 
 function setup(listenError?: NodeJS.ErrnoException) {
   const servers: {
@@ -125,6 +126,47 @@ describe('local API controller', () => {
     expect(servers[0].close).toHaveBeenCalledOnce();
     expect(servers[1].password).toBe('dos');
     expect(controller.status().password).toBe('dos');
+  });
+
+  it('waits for the keychain instead of starting with another password', async () => {
+    let available = false;
+    const passwords: string[] = [];
+    const read = () => {
+      if (!available) throw new KeychainUnavailableError();
+      return 'guardada';
+    };
+    const controller = createLocalApiController({
+      createServer: (password) => {
+        passwords.push(password);
+        return { listen: async (port) => port, close: async () => {} };
+      },
+      credentials: { password: read, regenerate: read, persisted: () => true },
+      onChange: () => {},
+    });
+    await controller.apply({ enabled: true, port: 19840 });
+    expect(passwords).toEqual([]);
+    expect(controller.status()).toMatchObject({
+      running: false,
+      password: null,
+      error: 'keychain',
+    });
+    available = true;
+    await controller.apply({ enabled: true, port: 19840 });
+    expect(passwords).toEqual(['guardada']);
+    expect(controller.status()).toMatchObject({
+      running: true,
+      password: 'guardada',
+      error: null,
+    });
+    available = false;
+    await controller.regenerate();
+    expect(controller.status()).toMatchObject({
+      running: true,
+      password: 'guardada',
+      error: 'keychain',
+    });
+    await controller.apply({ enabled: true, port: 19840 });
+    expect(controller.status().error).toBeNull();
   });
 
   it('closes the server on dispose', async () => {

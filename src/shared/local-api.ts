@@ -16,7 +16,7 @@ export const localApiStatusSchema = z
     username: z.string().max(64),
     password: z.string().max(256).nullable(),
     persisted: z.boolean(),
-    error: z.enum(['port_in_use', 'failed']).nullable(),
+    error: z.enum(['port_in_use', 'keychain', 'failed']).nullable(),
   })
   .strict();
 export const localApiResultSchema = z.discriminatedUnion('ok', [

@@ -11,6 +11,7 @@ import {
   Tray,
   globalShortcut,
   safeStorage,
+  powerMonitor,
 } from 'electron';
 import { registerExternalLinkHandler } from './main/ipc/external-link-handler';
 import { fetchPageTitle } from './main/link-title';
@@ -50,6 +51,7 @@ import { createNotesBackend } from './main/local-api/notes-backend';
 import { scopeNotesBackend } from './main/local-api/notes-scope';
 import {
   createHttpSender,
+  readBridgeCredentials,
   runStdioBridge,
 } from './main/local-api/stdio-bridge';
 import {
@@ -985,6 +987,11 @@ function initializeCoreModules(): Configuration {
           },
         });
         applyLocalApi(activeConfig);
+        // The keychain can fail while the computer sleeps or is locked. This
+        // starts a server that could not start and leaves a running one alone.
+        const retryLocalApi = () => applyLocalApi(activeConfig);
+        powerMonitor.on('resume', retryLocalApi);
+        powerMonitor.on('unlock-screen', retryLocalApi);
         applySyncProxy(activeConfig);
         const syncStore = new SqliteSyncStore(
           localDatabase,
@@ -1170,14 +1177,13 @@ async function runMcpStdio() {
         const { localApiEnabled, localApiPort } = settings.get(
           coreConfig.appearance,
         );
-        const stored = settings.get(coreConfig.localApiSecret);
-        if (!localApiEnabled || !stored || !systemEncryption.isAvailable())
-          return null;
-        return {
+        return readBridgeCredentials({
+          enabled: localApiEnabled,
           port: localApiPort,
           username: localApiUsername,
-          password: systemEncryption.decrypt(stored),
-        };
+          stored: settings.get(coreConfig.localApiSecret),
+          encryption: systemEncryption,
+        });
       },
     }),
   });

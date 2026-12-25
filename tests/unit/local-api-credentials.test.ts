@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApiCredentials } from '../../src/main/local-api/credentials';
+import {
+  createApiCredentials,
+  KeychainUnavailableError,
+} from '../../src/main/local-api/credentials';
 
 const encryption = {
   isAvailable: () => true,
@@ -49,6 +52,31 @@ describe('local API credentials', () => {
     const { credentials } = setup('cifrado:guardada');
     expect(credentials.regenerate()).toBe('clave-1');
     expect(credentials.password()).toBe('clave-1');
+  });
+
+  it('keeps the saved password while the keychain is unavailable', () => {
+    let available = false;
+    const { credentials, stored, write } = setup('cifrado:guardada', {
+      ...encryption,
+      isAvailable: () => available,
+    });
+    expect(() => credentials.password()).toThrow(KeychainUnavailableError);
+    expect(() => credentials.regenerate()).toThrow(KeychainUnavailableError);
+    expect(write).not.toHaveBeenCalled();
+    expect(stored()).toBe('cifrado:guardada');
+    available = true;
+    expect(credentials.password()).toBe('guardada');
+  });
+
+  it('keeps the saved password if the keychain returns during the read', () => {
+    let checks = 0;
+    const { credentials, write } = setup('cifrado:guardada', {
+      ...encryption,
+      isAvailable: () => ++checks > 1,
+    });
+    expect(() => credentials.password()).toThrow(KeychainUnavailableError);
+    expect(write).not.toHaveBeenCalled();
+    expect(credentials.password()).toBe('guardada');
   });
 
   it('never writes plain text without system encryption', () => {

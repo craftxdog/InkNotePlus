@@ -302,6 +302,7 @@ export interface InkNoteApi {
   localApi: {
     status(): Promise<Result<LocalApiStatus>>;
     regenerate(): Promise<Result<LocalApiStatus>>;
+    restart(): Promise<Result<boolean>>;
     onChange(listener: (status: LocalApiStatus) => void): () => void;
     mcpClient(action: McpClientInput): Promise<McpClientResult>;
   };
@@ -767,6 +768,14 @@ export function createInkNoteApi(
           undefined,
           z.undefined(),
           localApiResultSchema,
+        ),
+      restart: () =>
+        invoke(
+          ipcRenderer,
+          LOCAL_API_CHANNELS.restart,
+          undefined,
+          z.undefined(),
+          closeResultSchema,
         ),
       async mcpClient(action) {
         const unavailable: McpClientResult = {

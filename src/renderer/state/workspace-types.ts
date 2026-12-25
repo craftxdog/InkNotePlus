@@ -179,6 +179,7 @@ export interface WorkspaceActions {
   getGithubAccount: InkNoteApi['github']['account'];
   getLocalApiStatus: InkNoteApi['localApi']['status'];
   regenerateLocalApiPassword: InkNoteApi['localApi']['regenerate'];
+  restartForKeychain: InkNoteApi['localApi']['restart'];
   onLocalApiChanged: InkNoteApi['localApi']['onChange'];
   mcpClient: InkNoteApi['localApi']['mcpClient'];
   reloadWindow: InkNoteApi['reloadWindow'];
